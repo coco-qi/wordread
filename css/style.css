@@ -1051,9 +1051,43 @@ button {
 .category-tabs {
   display: flex;
   gap: 6px;
+  padding: 0 18px 8px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+
+.category-tabs::-webkit-scrollbar,
+.sub-category-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.sub-category-tabs {
+  display: flex;
+  gap: 6px;
   padding: 0 18px 10px;
   overflow-x: auto;
   flex-shrink: 0;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.sub-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid transparent;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sub-pill.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .dict-grid {

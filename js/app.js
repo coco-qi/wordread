@@ -26,8 +26,9 @@ const state = {
   listFilter: 'group',
   listQuery: '',
   listLimit: 60,
-  // Dict modal
-  dictCategory: '推荐',
+  // Dict modal (2-level classification)
+  dictCategory: 'recommend',
+  dictSubCategory: 'all',
   dictQuery: '',
   // Chat / AI Coach mode
   chatScenarioId: 'free',
@@ -1057,75 +1058,148 @@ function openDictModal() {
 }
 
 function renderDictModal() {
-  const categories = ['推荐', '高中全科', '全科同步', '语文', '数理化', '史地政生', '小学英语', '初中英语', '中国考试', '国际考试', '我的词本', '离线可用', '全部'];
-  const tabsEl = $('dictCategoryTabs');
-  tabsEl.innerHTML = '';
-  categories.forEach((cat) => {
-    const btn = document.createElement('button');
-    btn.className = `filter-pill ${state.dictCategory === cat ? 'active' : ''}`;
-    btn.textContent = cat;
-    btn.addEventListener('click', () => {
-      state.dictCategory = cat;
-      renderDictModal();
-    });
-    tabsEl.appendChild(btn);
-  });
-
-  const q = state.dictQuery.trim().toLowerCase();
   const virtuals = [
     dictManager.getById('__srs_due__'),
     dictManager.getById('__wordbook__'),
     dictManager.getById('__mistakes__'),
   ];
+  const allCatalog = dictManager.catalog;
+
+  const textOf = (d) =>
+    `${d.name || ''} ${d.description || ''} ${d.category || ''} ${d.file || ''} ${Array.isArray(d.tags) ? d.tags.join(' ') : d.tags || ''}`;
+
+  // Reusable matchers
+  const isElementary = (d) =>
+    ['xiaoxue_all', 'cn_poetry', 'subj_math'].includes(d.id) ||
+    /小学|一年级|二年级|三年级|四年级|五年级|六年级|PEPXiaoXue|PEP_SL|Cambridge_JOIN_IN|raz-/i.test(textOf(d));
+  const isJuniorHigh = (d) =>
+    ['chuzhong_all', 'zhongkaohexin', 'cn_poetry', 'cn_idioms', 'subj_math', 'subj_physics', 'subj_chemistry', 'subj_history', 'subj_geography', 'subj_bio_politics'].includes(d.id) ||
+    /初中|中考|七年级|八年级|九年级|PEPChuZhong|ZhongKao|juniorMiddle/i.test(textOf(d));
+  const isHighSchool = (d) =>
+    ['hs_chinese', 'hs_politics', 'hs_history', 'hs_geography', 'gaokao3500'].includes(d.id) ||
+    /高中|高考|GaoKao|GaoZhong/i.test(textOf(d));
+
   const recommendedIds = new Set([
+    'xiaoxue_all', 'chuzhong_all', 'zhongkaohexin', 'gaokao3500',
     'hs_chinese', 'hs_politics', 'hs_history', 'hs_geography',
     'cn_poetry', 'cn_idioms', 'subj_math', 'subj_physics', 'subj_chemistry', 'subj_history', 'subj_geography', 'subj_bio_politics',
-    'xiaoxue_all', 'chuzhong_all', 'zhongkaohexin',
-    'cet4', 'cet6', 'kaoyan', 'ielts', 'toefl', 'gre', 'gaokao3500',
+    'cet4', 'cet6', 'kaoyan', 'ielts', 'toefl', 'gre',
   ]);
-  const isHighSchool = (d) =>
-    ['hs_chinese', 'hs_politics', 'hs_history', 'hs_geography'].includes(d.id) ||
-    /高中|高考|GaoKao|GaoZhong/i.test(`${d.name} ${d.description} ${d.file}`);
-  const isElementary = (d) =>
-    d.category === '小学英语' ||
-    /小学|一年级|二年级|三年级|四年级|五年级|六年级|PEPXiaoXue|PEP_SL|Cambridge_JOIN_IN|raz-/i.test(`${d.name} ${d.description} ${d.file}`);
-  const isJuniorHigh = (d) =>
-    d.category === '初中英语' ||
-    /初中|中考|七年级|八年级|九年级|PEPChuZhong|ZhongKao|juniorMiddle/i.test(`${d.name} ${d.description} ${d.file}`);
 
+  const PRIMARY_TABS = [
+    { id: 'recommend', label: '⭐ 推荐' },
+    {
+      id: 'english',
+      label: '🔤 英语',
+      subs: [
+        { id: 'all', label: '全部英语', fn: (d) => d.language === 'en' },
+        { id: 'elementary', label: '小学', fn: (d) => d.language === 'en' && isElementary(d) },
+        { id: 'junior', label: '初中 / 中考', fn: (d) => d.language === 'en' && isJuniorHigh(d) },
+        { id: 'high', label: '高中 / 高考', fn: (d) => d.language === 'en' && isHighSchool(d) },
+        { id: 'cet', label: '四六级', fn: (d) => /cet4|cet6|四级|六级/i.test(textOf(d)) },
+        { id: 'kaoyan', label: '考研', fn: (d) => /考研|kaoyan/i.test(textOf(d)) },
+        { id: 'ielts_toefl', label: '雅思 / 托福 / GRE', fn: (d) => /ielts|toefl|gre|gmat|sat|雅思|托福/i.test(textOf(d)) },
+        { id: 'classic', label: '新概念 / 专四专八', fn: (d) => /nce|新概念|tem4|tem8|bec|oxford|牛津/i.test(textOf(d)) },
+      ],
+    },
+    { id: 'chinese', label: '📜 语文', fn: (d) => d.category === '语文' },
+    { id: 'math', label: '📐 数学', fn: (d) => d.id === 'subj_math' },
+    { id: 'physics', label: '⚡ 物理', fn: (d) => d.id === 'subj_physics' },
+    { id: 'chemistry', label: '🧪 化学', fn: (d) => d.id === 'subj_chemistry' },
+    { id: 'history', label: '🏛️ 历史', fn: (d) => /历史/.test(textOf(d)) && d.language === 'zh' },
+    { id: 'geography', label: '🌍 地理', fn: (d) => /地理/.test(textOf(d)) && d.language === 'zh' },
+    { id: 'politics', label: '⚖️ 政治', fn: (d) => /政治|道法/.test(textOf(d)) && d.language === 'zh' },
+    { id: 'bio', label: '🧬 生物', fn: (d) => /生物/.test(textOf(d)) && d.language === 'zh' },
+    {
+      id: 'pro',
+      label: '💻 编程/外语',
+      subs: [
+        { id: 'all', label: '全部', fn: (d) => d.category === '代码练习' || ['ja', 'de', 'kk', 'id', 'code'].includes(d.language) },
+        { id: 'code', label: '编程 / IT', fn: (d) => d.category === '代码练习' || d.language === 'code' },
+        { id: 'ja', label: '日语', fn: (d) => d.language === 'ja' || /日语|jlpt|n[1-5]/i.test(textOf(d)) },
+        { id: 'other_lang', label: '德语 / 其他语种', fn: (d) => !['en', 'zh', 'ja', 'code'].includes(d.language) },
+      ],
+    },
+    {
+      id: 'mine',
+      label: '❤️ 我的',
+      subs: [
+        { id: 'mybooks', label: '我的词本', virtualOnly: true },
+        { id: 'offline', label: '已离线可用', fn: (d) => Boolean(d.cached || d.local), includeVirtual: true },
+        { id: 'all_dicts', label: `全部 (${allCatalog.length})`, fn: () => true, includeVirtual: true },
+      ],
+    },
+  ];
+
+  const activePrimary = PRIMARY_TABS.find((t) => t.id === state.dictCategory) || PRIMARY_TABS[0];
+  if (activePrimary.subs && !activePrimary.subs.some((s) => s.id === state.dictSubCategory)) {
+    state.dictSubCategory = activePrimary.subs[0].id;
+  }
+
+  // Render Primary Tabs
+  const tabsEl = $('dictCategoryTabs');
+  tabsEl.innerHTML = '';
+  PRIMARY_TABS.forEach((tab) => {
+    const btn = document.createElement('button');
+    btn.className = `filter-pill ${activePrimary.id === tab.id ? 'active' : ''}`;
+    btn.textContent = tab.label;
+    btn.addEventListener('click', () => {
+      state.dictCategory = tab.id;
+      state.dictSubCategory = tab.subs ? tab.subs[0].id : 'all';
+      renderDictModal();
+    });
+    tabsEl.appendChild(btn);
+  });
+
+  // Render Secondary Sub-Tabs
+  const subEl = $('dictSubCategoryTabs');
+  const q = state.dictQuery.trim().toLowerCase();
+  if (!q && activePrimary.subs) {
+    subEl.classList.remove('hidden');
+    subEl.innerHTML = '';
+    activePrimary.subs.forEach((sub) => {
+      const btn = document.createElement('button');
+      btn.className = `sub-pill ${state.dictSubCategory === sub.id ? 'active' : ''}`;
+      const count = sub.virtualOnly
+        ? virtuals.length
+        : allCatalog.filter(sub.fn).length + (sub.includeVirtual ? virtuals.length : 0);
+      btn.textContent = sub.id === 'all_dicts' ? sub.label : `${sub.label} (${count})`;
+      btn.addEventListener('click', () => {
+        state.dictSubCategory = sub.id;
+        renderDictModal();
+      });
+      subEl.appendChild(btn);
+    });
+  } else {
+    subEl.classList.add('hidden');
+  }
+
+  // Filter items
   let items = [];
   if (q) {
-    items = [...virtuals, ...dictManager.catalog].filter((d) => {
-      const tagsArr = Array.isArray(d.tags) ? d.tags : d.tags ? [String(d.tags)] : [];
-      return (
-        d.name.toLowerCase().includes(q) ||
-        (d.description || '').toLowerCase().includes(q) ||
-        (d.category || '').toLowerCase().includes(q) ||
-        tagsArr.some((t) => t.toLowerCase().includes(q))
-      );
-    });
-  } else if (state.dictCategory === '我的词本') {
-    items = virtuals;
-  } else if (state.dictCategory === '推荐') {
-    items = [
-      ...virtuals,
-      ...dictManager.catalog.filter((d) => recommendedIds.has(d.id)),
-    ];
-  } else if (state.dictCategory === '高中全科') {
-    items = dictManager.catalog.filter(isHighSchool);
-  } else if (state.dictCategory === '全科同步') {
-    items = dictManager.catalog.filter((d) => ['语文', '数理化', '史地政生'].includes(d.category));
-  } else if (state.dictCategory === '小学英语') {
-    items = dictManager.catalog.filter(isElementary);
-  } else if (state.dictCategory === '初中英语') {
-    items = dictManager.catalog.filter(isJuniorHigh);
-  } else if (state.dictCategory === '离线可用') {
-    items = [...virtuals, ...dictManager.catalog.filter((d) => d.cached || d.local)];
-  } else if (state.dictCategory === '全部') {
-    items = [...virtuals, ...dictManager.catalog];
-  } else {
-    items = dictManager.catalog.filter((d) => d.category === state.dictCategory);
+    items = [...virtuals, ...allCatalog].filter((d) => textOf(d).toLowerCase().includes(q));
+  } else if (activePrimary.id === 'recommend') {
+    items = [...virtuals, ...allCatalog.filter((d) => recommendedIds.has(d.id))];
+  } else if (activePrimary.fn) {
+    items = allCatalog.filter(activePrimary.fn);
+  } else if (activePrimary.subs) {
+    const activeSub = activePrimary.subs.find((s) => s.id === state.dictSubCategory) || activePrimary.subs[0];
+    if (activeSub.virtualOnly) {
+      items = virtuals;
+    } else {
+      items = [
+        ...(activeSub.includeVirtual ? virtuals : []),
+        ...allCatalog.filter(activeSub.fn),
+      ];
+    }
   }
+
+  // Sort offline/local decks to the top within each view for instant access
+  items.sort((a, b) => {
+    const aV = a.id.startsWith('__') ? 2 : a.local || a.cached ? 1 : 0;
+    const bV = b.id.startsWith('__') ? 2 : b.local || b.cached ? 1 : 0;
+    return bV - aV;
+  });
 
   const grid = $('dictGrid');
   grid.innerHTML = '';
