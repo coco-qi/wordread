@@ -4,6 +4,16 @@ import { SpeechEngine } from './speech.js';
 import { SCENARIOS, AI_PROVIDERS, analyzeOffline, analyzeWithAI, buildWordDiffHtml, SpeechRecognizer } from './chatCoach.js';
 import { fetchWordExamples } from './examples.js';
 import { HS_ENGLISH_READINGS, EXTRACURRICULAR_BOOKS } from './readingData.js';
+import { generateStemProblem, solveQuadraticCalc, solveOhmCalc } from './stemLab.js';
+import {
+  BUILTIN_FULL_BOOKS,
+  getImportedBooks,
+  saveImportedBook,
+  deleteImportedBook,
+  getBookProgress,
+  saveBookProgress,
+  parseTxtFileToBook,
+} from './bookStore.js';
 
 const dictManager = new DictManager();
 const speech = new SpeechEngine();
@@ -45,12 +55,22 @@ const state = {
   quizType: 'en2zh', // 'en2zh' | 'audio2en'
   quizCombo: 0,
   quizLocked: false,
-  // Reading Hall (HS English Reading + K12 Classic Books)
-  readingSection: 'english', // 'english' | 'books'
-  bookStageFilter: 'all',    // 'all' | 'elementary' | 'junior' | 'high'
+  // Reading Hall (HS English Reading + Full Books + K12 Classic Guides)
+  readingSection: 'english', // 'english' | 'fullbooks' | 'books'
+  bookStageFilter: 'all',
   activeArticleId: null,
   activeBookId: null,
+  activeFullBookId: null,
+  fullBookChapterIdx: 0,
+  fullBookFontSize: 17,
+  fullBookShowZh: true,
+  importedBooks: [],
   readingShowZh: false,
+  // STEM Practice Lab
+  stemSubject: 'all', // 'all' | 'math' | 'physics' | 'chemistry' | 'calc'
+  stemProblem: null,
+  stemStreak: 0,
+  stemAnswered: false,
   // Examples panel
   examplesOpen: false,
   lastStepDir: 0,
@@ -186,7 +206,8 @@ function renderCurrentView() {
   const isChat = state.mode === 'chat';
   const isLibrary = state.mode === 'library';
   const isReading = state.mode === 'reading';
-  const hideSubbar = isChat || isLibrary || isReading;
+  const isStem = state.mode === 'stem';
+  const hideSubbar = isChat || isLibrary || isReading || isStem;
   document.querySelector('.subbar')?.classList.toggle('hidden', hideSubbar);
   document.querySelector('.progress-track')?.classList.toggle('hidden', hideSubbar);
 
@@ -202,35 +223,22 @@ function renderCurrentView() {
     quiz: $('viewQuiz'),
     library: $('viewLibrary'),
     reading: $('viewReading'),
+    stem: $('viewStem'),
   };
 
   Object.entries(views).forEach(([k, el]) => {
     if (!el) return;
-    if (k === 'chat') {
-      el.classList.toggle('hidden', !isChat);
-    } else if (k === 'library') {
-      el.classList.toggle('hidden', !isLibrary);
-    } else if (k === 'reading') {
-      el.classList.toggle('hidden', !isReading);
+    if (['chat', 'library', 'reading', 'stem'].includes(k)) {
+      el.classList.toggle('hidden', state.mode !== k);
     } else {
       el.classList.toggle('hidden', !hasWords || state.mode !== k);
     }
   });
 
-  if (isChat) {
-    renderChatView();
-    return;
-  }
-
-  if (isLibrary) {
-    renderLibraryView();
-    return;
-  }
-
-  if (isReading) {
-    renderReadingView();
-    return;
-  }
+  if (isChat) { renderChatView(); return; }
+  if (isLibrary) { renderLibraryView(); return; }
+  if (isReading) { renderReadingView(); return; }
+  if (isStem) { renderStemView(); return; }
 
   if (!hasWords) {
     if (state.currentDictId === '__srs_due__') {
@@ -875,6 +883,12 @@ function renderReadingView() {
     } else {
       renderEnglishReadingShelf(box);
     }
+  } else if (state.readingSection === 'fullbooks') {
+    if (state.activeFullBookId) {
+      renderFullBookReader(box, state.activeFullBookId);
+    } else {
+      renderFullBooksShelf(box);
+    }
   } else {
     if (state.activeBookId) {
       renderBookReader(box, state.activeBookId);
@@ -882,6 +896,302 @@ function renderReadingView() {
       renderBookShelf(box);
     }
   }
+}
+
+async function renderFullBooksShelf(box) {
+  state.importedBooks = await getImportedBooks();
+  const allBooks = [...state.importedBooks, ...BUILTIN_FULL_BOOKS];
+
+  const importBar = document.createElement('div');
+  importBar.className = 'fullbook-import-bar';
+  importBar.innerHTML = `
+    <div>
+      <strong>📂 导入任意整本课外书（TXT / MD）</strong>
+      <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">支持《红楼梦》《平凡的世界》《三体》等整本 TXT，自动识别章节、永久保存在本机并支持全本有声听书</div>
+    </div>
+    <label class="primary-btn file-btn">
+      + 导入 TXT 电子书
+      <input type="file" id="inputImportTxtBook" accept=".txt,.md" hidden />
+    </label>
+  `;
+  importBar.querySelector('#inputImportTxtBook').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    showToast('正在解析章节并保存到本地书架...');
+    try {
+      const book = await parseTxtFileToBook(file);
+      await saveImportedBook(book);
+      showToast(`已成功导入 ${book.title}（共 ${book.chapters.length} 章）！`, 2800);
+      renderReadingView();
+    } catch (err) {
+      showToast(`导入失败：${err.message}`, 3000);
+    }
+    e.target.value = '';
+  });
+  box.appendChild(importBar);
+
+  const shelf = document.createElement('div');
+  shelf.className = 'reading-shelf';
+  allBooks.forEach((bk) => {
+    const savedCh = getBookProgress(bk.id);
+    const card = document.createElement('div');
+    card.className = 'book-shelf-card';
+    card.style.cursor = 'pointer';
+    card.innerHTML = `
+      <div class="book-cover-row">
+        <div class="book-emoji">${bk.coverEmoji || '📗'}</div>
+        <div style="min-width:0;flex:1;">
+          <div class="dict-card-top">
+            <span class="article-title">${escapeHtml(bk.title)}</span>
+            <span class="dict-badge offline">${escapeHtml(bk.stageLabel || `${bk.chapters.length}章`)}</span>
+          </div>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">${escapeHtml(bk.author)}</div>
+        </div>
+      </div>
+      <div class="article-title-zh">${escapeHtml(bk.tagline)}</div>
+      <div class="dict-card-top" style="margin-top:auto;">
+        <span class="dict-mini-tag">共 ${bk.chapters.length} 章 · 上次读到第 ${savedCh + 1} 章</span>
+        ${!bk.builtin ? `<button class="msg-mini-btn btn-del-local-book" type="button">删除</button>` : ''}
+      </div>
+    `;
+    card.querySelector('.btn-del-local-book')?.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      await deleteImportedBook(bk.id);
+      showToast(`已移除 ${bk.title}`);
+      renderReadingView();
+    });
+    card.addEventListener('click', () => {
+      state.activeFullBookId = bk.id;
+      state.fullBookChapterIdx = Math.min(getBookProgress(bk.id), bk.chapters.length - 1);
+      renderReadingView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    shelf.appendChild(card);
+  });
+  box.appendChild(shelf);
+}
+
+function renderFullBookReader(box, bookId) {
+  const allBooks = [...state.importedBooks, ...BUILTIN_FULL_BOOKS];
+  const bk = allBooks.find((b) => b.id === bookId);
+  if (!bk) {
+    state.activeFullBookId = null;
+    renderReadingView();
+    return;
+  }
+
+  const chIdx = Math.max(0, Math.min(state.fullBookChapterIdx, bk.chapters.length - 1));
+  const chapter = bk.chapters[chIdx];
+  saveBookProgress(bk.id, chIdx);
+  const hasZh = chapter.paragraphs.some((p) => Boolean(p.zh));
+
+  const reader = document.createElement('div');
+  reader.className = 'reader-card';
+  reader.innerHTML = `
+    <div class="reader-topbar">
+      <button class="secondary-btn" id="btnBackFullBooks">← 返回书架</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <button class="chip-btn active" id="btnSpeakFullCh">🔊 听本章</button>
+        <button class="chip-btn" id="btnStopFullCh">⏹</button>
+        <button class="chip-btn" id="btnFontDec">A-</button>
+        <button class="chip-btn" id="btnFontInc">A+</button>
+        ${hasZh ? `<button class="chip-btn" id="btnToggleFullZh">${state.fullBookShowZh ? '🙈 隐译文' : '👁️ 看译文'}</button>` : ''}
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+      <h2 style="margin:0;font-size:1.22rem;">${escapeHtml(bk.title)}</h2>
+      <select id="fullBookChSelect" class="group-select" style="max-width:260px;"></select>
+    </div>
+    <h3 style="margin:0;font-size:1.05rem;color:var(--primary);">${escapeHtml(chapter.title)}</h3>
+    <div id="fullBookBody" class="fullbook-reader-body" style="font-size:${state.fullBookFontSize}px;"></div>
+    <div class="chapter-nav-bar">
+      <button class="secondary-btn" id="btnPrevCh" ${chIdx <= 0 ? 'disabled' : ''}>← 上一章</button>
+      <span class="card-badge">${chIdx + 1} / ${bk.chapters.length}</span>
+      <button class="primary-btn" id="btnNextCh" ${chIdx >= bk.chapters.length - 1 ? 'disabled' : ''}>下一章 →</button>
+    </div>
+  `;
+
+  const sel = reader.querySelector('#fullBookChSelect');
+  bk.chapters.forEach((c, idx) => {
+    const opt = document.createElement('option');
+    opt.value = String(idx);
+    opt.textContent = c.title;
+    sel.appendChild(opt);
+  });
+  sel.value = String(chIdx);
+  sel.addEventListener('change', (e) => {
+    speech.stop();
+    state.fullBookChapterIdx = Number(e.target.value);
+    renderReadingView();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  const bodyEl = reader.querySelector('#fullBookBody');
+  chapter.paragraphs.forEach((p) => {
+    const pWrap = document.createElement('div');
+    pWrap.className = 'fullbook-para';
+    pWrap.innerHTML = `
+      <div>${escapeHtml(p.text)}</div>
+      ${state.fullBookShowZh && p.zh ? `<div class="fullbook-para-zh">${escapeHtml(p.zh)}</div>` : ''}
+    `;
+    bodyEl.appendChild(pWrap);
+  });
+
+  reader.querySelector('#btnBackFullBooks').addEventListener('click', () => {
+    speech.stop();
+    state.activeFullBookId = null;
+    renderReadingView();
+  });
+  reader.querySelector('#btnSpeakFullCh').addEventListener('click', () => {
+    const narration = chapter.paragraphs.map((p) => p.text).join(' ');
+    Storage.recordRead('word');
+    updateStatsUI();
+    speech.speakWord(narration, { lang: 'zh', rate: state.settings.rate, poetic: true });
+  });
+  reader.querySelector('#btnStopFullCh').addEventListener('click', () => speech.stop());
+  reader.querySelector('#btnFontDec').addEventListener('click', () => {
+    state.fullBookFontSize = Math.max(14, state.fullBookFontSize - 2);
+    renderReadingView();
+  });
+  reader.querySelector('#btnFontInc').addEventListener('click', () => {
+    state.fullBookFontSize = Math.min(26, state.fullBookFontSize + 2);
+    renderReadingView();
+  });
+  reader.querySelector('#btnToggleFullZh')?.addEventListener('click', () => {
+    state.fullBookShowZh = !state.fullBookShowZh;
+    renderReadingView();
+  });
+  reader.querySelector('#btnPrevCh').addEventListener('click', () => {
+    if (chIdx > 0) {
+      speech.stop();
+      state.fullBookChapterIdx = chIdx - 1;
+      renderReadingView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+  reader.querySelector('#btnNextCh').addEventListener('click', () => {
+    if (chIdx < bk.chapters.length - 1) {
+      speech.stop();
+      state.fullBookChapterIdx = chIdx + 1;
+      renderReadingView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  box.appendChild(reader);
+}
+
+// ==================== PRACTICAL STEM LAB ====================
+function renderStemView() {
+  document.querySelectorAll('#stemSubjectTabs button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.stemsubj === state.stemSubject);
+  });
+  $('stemStreakBadge').textContent = `🔥 理科连击 ${state.stemStreak}`;
+
+  const box = $('stemContainer');
+  box.innerHTML = '';
+
+  if (state.stemSubject === 'calc') {
+    const grid = document.createElement('div');
+    grid.className = 'calc-grid';
+    grid.innerHTML = `
+      <div class="calc-card">
+        <h3 style="margin:0;font-size:1rem;">📐 一元二次方程求根验算器</h3>
+        <div style="font-size:0.8rem;color:var(--text-muted);">输入 ax² + bx + c = 0 的系数，立刻得出判别式 Δ 与方程根</div>
+        <div class="calc-inputs">
+          <input id="calcQuadA" type="number" step="any" placeholder="a (如 1)" value="1" />
+          <input id="calcQuadB" type="number" step="any" placeholder="b (如 -5)" value="-5" />
+          <input id="calcQuadC" type="number" step="any" placeholder="c (如 6)" value="6" />
+        </div>
+        <button id="btnRunQuad" class="primary-btn">计算方程根</button>
+        <div id="outQuad" class="calc-output">点击上方按钮立即验算</div>
+      </div>
+      <div class="calc-card">
+        <h3 style="margin:0;font-size:1rem;">⚡ 物理欧姆定律 & 电功率验算器</h3>
+        <div style="font-size:0.8rem;color:var(--text-muted);">任意输入 U(V)、I(A)、R(Ω) 中的两项，留空一项自动求解并算出电功率 P</div>
+        <div class="calc-inputs">
+          <input id="calcOhmU" type="number" step="any" placeholder="电压 U(V)" value="12" />
+          <input id="calcOhmI" type="number" step="any" placeholder="电流 I(A)" value="" />
+          <input id="calcOhmR" type="number" step="any" placeholder="电阻 R(Ω)" value="4" />
+        </div>
+        <button id="btnRunOhm" class="primary-btn">计算 I / U / R / P</button>
+        <div id="outOhm" class="calc-output">点击上方按钮立即验算</div>
+      </div>
+    `;
+    grid.querySelector('#btnRunQuad').addEventListener('click', () => {
+      const a = Number(grid.querySelector('#calcQuadA').value);
+      const b = Number(grid.querySelector('#calcQuadB').value);
+      const c = Number(grid.querySelector('#calcQuadC').value);
+      grid.querySelector('#outQuad').textContent = solveQuadraticCalc(a, b, c);
+    });
+    grid.querySelector('#btnRunOhm').addEventListener('click', () => {
+      const u = grid.querySelector('#calcOhmU').value.trim();
+      const i = grid.querySelector('#calcOhmI').value.trim();
+      const r = grid.querySelector('#calcOhmR').value.trim();
+      grid.querySelector('#outOhm').textContent = solveOhmCalc(u, i, r);
+    });
+    box.appendChild(grid);
+    return;
+  }
+
+  if (!state.stemProblem || (state.stemSubject !== 'all' && state.stemProblem.subject !== state.stemSubject)) {
+    state.stemProblem = generateStemProblem(state.stemSubject);
+    state.stemAnswered = false;
+  }
+
+  const prob = state.stemProblem;
+  const card = document.createElement('div');
+  card.className = 'stem-card';
+  card.innerHTML = `
+    <div class="card-top-meta">
+      <span class="dict-badge offline">${escapeHtml(prob.topic)}</span>
+      <button id="btnNextStemProb" class="chip-btn active">🔄 换一道随机新题</button>
+    </div>
+    <div class="stem-question">${escapeHtml(prob.question)}</div>
+    <div id="stemOptions" class="quiz-options"></div>
+    <div id="stemFeedback" class="dictation-feedback hidden"></div>
+    <div id="stemSteps" class="stem-steps-box hidden"></div>
+  `;
+
+  const optBox = card.querySelector('#stemOptions');
+  const fbEl = card.querySelector('#stemFeedback');
+  const stepsEl = card.querySelector('#stemSteps');
+
+  prob.options.forEach((optText, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'quiz-opt-btn';
+    btn.textContent = `${['A', 'B', 'C', 'D'][idx]}. ${optText}`;
+    btn.addEventListener('click', () => {
+      if (state.stemAnswered) return;
+      state.stemAnswered = true;
+      const right = idx === prob.answerIndex;
+      optBox.querySelectorAll('button').forEach((b, i) => {
+        b.disabled = true;
+        if (i === prob.answerIndex) b.classList.add('correct');
+      });
+      if (!right) btn.classList.add('wrong');
+      state.stemStreak = right ? state.stemStreak + 1 : 0;
+      $('stemStreakBadge').textContent = `🔥 理科连击 ${state.stemStreak}`;
+      Storage.recordRead('word');
+      updateStatsUI();
+
+      fbEl.classList.remove('hidden', 'ok', 'err');
+      fbEl.classList.add(right ? 'ok' : 'err');
+      fbEl.textContent = right ? '✅ 计算正确！请查看下方分步推导巩固思路：' : `❌ 正确答案是 ${['A', 'B', 'C', 'D'][prob.answerIndex]}，请看完整解题步骤：`;
+
+      stepsEl.innerHTML = `<strong>📝 分步解题推导</strong>` + prob.steps.map((s) => `<div>${escapeHtml(s)}</div>`).join('');
+      stepsEl.classList.remove('hidden');
+    });
+    optBox.appendChild(btn);
+  });
+
+  card.querySelector('#btnNextStemProb').addEventListener('click', () => {
+    state.stemProblem = generateStemProblem(state.stemSubject);
+    state.stemAnswered = false;
+    renderStemView();
+  });
+
+  box.appendChild(card);
 }
 
 function renderEnglishReadingShelf(box) {
@@ -1800,6 +2110,7 @@ function bindEvents() {
     state.readingSection = sec;
     state.activeArticleId = null;
     state.activeBookId = null;
+    state.activeFullBookId = null;
     renderReadingView();
   });
   $('readingSubFilters').addEventListener('click', (e) => {
@@ -1808,6 +2119,17 @@ function bindEvents() {
     state.bookStageFilter = st;
     renderReadingView();
   });
+
+  // STEM Lab bindings
+  $('stemSubjectTabs').addEventListener('click', (e) => {
+    const s = e.target.dataset.stemsubj;
+    if (!s) return;
+    state.stemSubject = s;
+    state.stemProblem = null;
+    state.stemAnswered = false;
+    renderStemView();
+  });
+  $('btnGoStemFromQuiz').addEventListener('click', () => setMode('stem'));
 
   // Quiz mode bindings
   $('quizTypeGroup').addEventListener('click', (e) => {

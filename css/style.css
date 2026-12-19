@@ -2291,6 +2291,134 @@ button {
   letter-spacing: 0.03em;
 }
 
+/* ==================== MODE 9: PRACTICAL STEM LAB & FULL BOOK READER ==================== */
+.stem-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.stem-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.stem-question {
+  font-size: 1.12rem;
+  font-weight: 700;
+  line-height: 1.6;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.stem-steps-box {
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.calc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.calc-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.calc-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.calc-inputs input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 0.9rem;
+}
+
+.calc-output {
+  white-space: pre-wrap;
+  background: var(--surface-2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.fullbook-import-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--primary-soft);
+  border: 1px dashed var(--primary);
+  margin-bottom: 12px;
+}
+
+.fullbook-reader-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fullbook-para {
+  text-indent: 2em;
+  line-height: 1.95;
+  letter-spacing: 0.03em;
+  font-family: "LXGW WenKai", "Songti SC", "STSong", "KaiTi", "PingFang SC", serif;
+}
+
+.fullbook-para-zh {
+  margin-top: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  line-height: 1.65;
+  text-indent: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+
+.chapter-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
 /* Responsive Mobile Styles */
 @media (max-width: 720px) {
   .mobile-bottom-nav {

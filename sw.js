@@ -1,5 +1,5 @@
 // Service Worker for offline PWA support (Network-First for app code, Cache-First for dicts/icons)
-const CACHE_NAME = 'wordread-pwa-v13';
+const CACHE_NAME = 'wordread-pwa-v14';
 const APP_SHELL = [
   './',
   './index.html',
@@ -12,6 +12,8 @@ const APP_SHELL = [
   './js/chatCoach.js',
   './js/examples.js',
   './js/readingData.js',
+  './js/stemLab.js',
+  './js/bookStore.js',
   './data/catalog.json',
   './icons/icon.svg',
   './icons/icon-192.png',

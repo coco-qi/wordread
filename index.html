@@ -44,6 +44,7 @@
       <button class="tab-btn" data-mode="listen">🎧 磨耳朵</button>
       <button class="tab-btn" data-mode="chat">🎙️ 口语纠错</button>
       <button class="tab-btn" data-mode="reading">📚 阅读馆</button>
+      <button class="tab-btn" data-mode="stem">🧪 理科实战</button>
       <button class="tab-btn" data-mode="quiz">🎯 速测</button>
       <button class="tab-btn" data-mode="dictation">✍️ 听写</button>
       <button class="tab-btn" data-mode="list">📋 词表</button>
@@ -308,9 +309,10 @@
               <button data-qtype="en2zh" class="active">看英选汉</button>
               <button data-qtype="audio2en">听音选词</button>
             </div>
-            <div style="display:flex;align-items:center;gap:6px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
               <span id="quizCombo" class="card-badge">🔥 连击 0</span>
-              <button id="btnGoDictationFromQuiz" class="chip-btn">✍️ 切到听写</button>
+              <button id="btnGoStemFromQuiz" class="chip-btn active">🧪 理科实战</button>
+              <button id="btnGoDictationFromQuiz" class="chip-btn">✍️ 听写</button>
             </div>
           </div>
 
@@ -362,13 +364,14 @@
           <div id="dictGrid" class="library-grid"></div>
         </div>
       </section>
-      <!-- MODE 8: High School English Reading & K12 Classic Books -->
+      <!-- MODE 8: High School English Reading & Full-Book Reader -->
       <section id="viewReading" class="mode-view hidden">
         <div class="reading-page">
           <div class="reading-header">
             <div class="seg-group" id="readingSectionTabs">
               <button data-rsec="english" class="active">📰 高中英语阅读</button>
-              <button data-rsec="books">📖 小初高课外名著</button>
+              <button data-rsec="fullbooks">📖 整本正文 / 导入TXT</button>
+              <button data-rsec="books">📑 名著考点导读</button>
             </div>
             <div id="readingSubFilters" class="reading-sub-filters hidden">
               <button class="sub-pill active" data-bstage="all">全部名著</button>
@@ -378,6 +381,23 @@
             </div>
           </div>
           <div id="readingContainer"></div>
+        </div>
+      </section>
+
+      <!-- MODE 9: Practical STEM Lab (Dynamic Math / Physics / Chemistry Practice + Calculators) -->
+      <section id="viewStem" class="mode-view hidden">
+        <div class="stem-page">
+          <div class="reading-header">
+            <div class="seg-group" id="stemSubjectTabs">
+              <button data-stemsubj="all" class="active">全部理科</button>
+              <button data-stemsubj="math">📐 数学</button>
+              <button data-stemsubj="physics">⚡ 物理</button>
+              <button data-stemsubj="chemistry">🧪 化学</button>
+              <button data-stemsubj="calc">🧮 作业验算器</button>
+            </div>
+            <span id="stemStreakBadge" class="card-badge">🔥 理科连击 0</span>
+          </div>
+          <div id="stemContainer"></div>
         </div>
       </section>
     </main>
