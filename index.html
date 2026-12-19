@@ -322,6 +322,45 @@
           <div id="quizFeedback" class="dictation-feedback hidden"></div>
         </div>
       </section>
+
+      <!-- MODE 7: Dedicated Full-Page Textbook & Word Bank Selector -->
+      <section id="viewLibrary" class="mode-view hidden">
+        <div class="library-page">
+          <div class="library-header">
+            <div>
+              <h2 class="library-title">📚 选书与词库中心</h2>
+              <p class="library-sub">按「学段 → 年级 → 教材版本」快速找到你的课本（共 402 套词库与全科资料）</p>
+            </div>
+            <button id="btnLibraryBack" class="secondary-btn">← 返回学习</button>
+          </div>
+
+          <div class="library-search-wrap">
+            <input id="dictSearchInput" type="search" class="search-input" placeholder="全局搜索：如 五年级、人教版、外研社、七年级、高中政治、CET-6..." />
+          </div>
+
+          <!-- Step 1: Education Stage Cards -->
+          <div id="libStageGrid" class="stage-grid"></div>
+
+          <!-- Step 2 & 3: Grade + Edition Filter Rows -->
+          <div id="libFilterPanel" class="lib-filter-panel">
+            <div id="libGradeRow" class="lib-filter-row hidden">
+              <span class="lib-filter-label">年级</span>
+              <div id="libGradeTabs" class="lib-filter-pills"></div>
+            </div>
+            <div id="libEditionRow" class="lib-filter-row hidden">
+              <span class="lib-filter-label">版本</span>
+              <div id="libEditionTabs" class="lib-filter-pills"></div>
+            </div>
+          </div>
+
+          <div class="lib-result-bar">
+            <span id="libResultCount">共 0 套</span>
+            <span class="lib-result-tip">点击卡片即可切换并开始学习</span>
+          </div>
+
+          <div id="dictGrid" class="library-grid"></div>
+        </div>
+      </section>
     </main>
 
     <!-- Mobile Bottom Navigation -->
@@ -347,25 +386,6 @@
         <span>词表</span>
       </button>
     </nav>
-  </div>
-
-  <!-- MODAL: Full Dictionary Center (388+ GitHub Dicts) -->
-  <div id="modalDicts" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalDictsTitle">
-    <div class="modal-sheet modal-large">
-      <div class="modal-header">
-        <div>
-          <h2 id="modalDictsTitle">全量词库中心</h2>
-          <p class="modal-sub">本地预置核心词库 + GitHub 388 个开源词库（加载后自动离线缓存）</p>
-        </div>
-        <button class="close-btn" data-close="modalDicts" aria-label="关闭">✕</button>
-      </div>
-      <div class="modal-search-bar">
-        <input id="dictSearchInput" type="search" class="search-input" placeholder="搜索词库，如：CET-4、六级、考研、雅思、托福、GRE、新概念..." />
-      </div>
-      <div id="dictCategoryTabs" class="category-tabs"></div>
-      <div id="dictSubCategoryTabs" class="sub-category-tabs hidden"></div>
-      <div id="dictGrid" class="dict-grid"></div>
-    </div>
   </div>
 
   <!-- MODAL: Settings -->

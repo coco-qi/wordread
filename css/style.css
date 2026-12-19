@@ -1953,6 +1953,150 @@ button {
   font-weight: 700;
 }
 
+/* ==================== DEDICATED FULL-PAGE LIBRARY SELECTOR ==================== */
+.library-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.library-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.library-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.library-sub {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.stage-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .stage-grid {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+
+.stage-card {
+  padding: 11px 8px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+
+.stage-card:active {
+  transform: scale(0.97);
+}
+
+.stage-card.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.stage-icon {
+  font-size: 1.35rem;
+  line-height: 1.1;
+}
+
+.stage-name {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.stage-desc {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.lib-filter-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lib-filter-panel:empty,
+.lib-filter-panel.all-hidden {
+  display: none;
+}
+
+.lib-filter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.lib-filter-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding-top: 5px;
+  white-space: nowrap;
+  min-width: 34px;
+}
+
+.lib-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+}
+
+.lib-result-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  padding: 0 2px;
+}
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.dict-card-tags {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.dict-mini-tag {
+  font-size: 0.68rem;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
 /* Responsive Mobile Styles */
 @media (max-width: 720px) {
   .mobile-bottom-nav {

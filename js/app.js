@@ -26,9 +26,11 @@ const state = {
   listFilter: 'group',
   listQuery: '',
   listLimit: 60,
-  // Dict modal (2-level classification)
-  dictCategory: 'recommend',
-  dictSubCategory: 'all',
+  // Dedicated Library Selector (Stage -> Grade -> Edition)
+  prevStudyMode: 'card',
+  libStage: 'elementary', // 'elementary' | 'junior' | 'high' | 'college' | 'pro' | 'mine'
+  libGrade: 'all',
+  libEdition: 'all',
   dictQuery: '',
   // Chat / AI Coach mode
   chatScenarioId: 'free',
@@ -175,11 +177,13 @@ function speakCurrentWord(overrideAccent = null, countStat = true) {
 // ==================== RENDER VIEWS ====================
 function renderCurrentView() {
   const isChat = state.mode === 'chat';
-  document.querySelector('.subbar')?.classList.toggle('hidden', isChat);
-  document.querySelector('.progress-track')?.classList.toggle('hidden', isChat);
+  const isLibrary = state.mode === 'library';
+  const hideSubbar = isChat || isLibrary;
+  document.querySelector('.subbar')?.classList.toggle('hidden', hideSubbar);
+  document.querySelector('.progress-track')?.classList.toggle('hidden', hideSubbar);
 
   const hasWords = state.allWords.length > 0;
-  $('emptyState').classList.toggle('hidden', isChat || hasWords);
+  $('emptyState').classList.toggle('hidden', hideSubbar || hasWords);
 
   const views = {
     card: $('viewCard'),
@@ -188,12 +192,15 @@ function renderCurrentView() {
     list: $('viewList'),
     chat: $('viewChat'),
     quiz: $('viewQuiz'),
+    library: $('viewLibrary'),
   };
 
   Object.entries(views).forEach(([k, el]) => {
     if (!el) return;
     if (k === 'chat') {
       el.classList.toggle('hidden', !isChat);
+    } else if (k === 'library') {
+      el.classList.toggle('hidden', !isLibrary);
     } else {
       el.classList.toggle('hidden', !hasWords || state.mode !== k);
     }
@@ -201,6 +208,11 @@ function renderCurrentView() {
 
   if (isChat) {
     renderChatView();
+    return;
+  }
+
+  if (isLibrary) {
+    renderLibraryView();
     return;
   }
 
@@ -1026,6 +1038,9 @@ function setMode(newMode) {
   if (state.mode === 'listen' && newMode !== 'listen') {
     stopAutoPlay();
   }
+  if (newMode !== 'library') {
+    state.prevStudyMode = newMode;
+  }
   state.mode = newMode;
   document.querySelectorAll('.tab-btn, .mnav-btn[data-mode]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.mode === newMode);
@@ -1066,158 +1081,282 @@ async function selectDictionary(dictId) {
 }
 
 function openDictModal() {
-  $('modalDicts').classList.remove('hidden');
-  renderDictModal();
+  if (state.mode === 'library') {
+    setMode(state.prevStudyMode || 'card');
+    return;
+  }
+  setMode('library');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function renderDictModal() {
+function detectEditionLabel(d) {
+  const s = `${d.name || ''} ${d.description || ''} ${d.file || ''}`;
+  if (/新起点|PEP_SL/i.test(s)) return '人教新起点';
+  if (/人教|PEP/i.test(s)) return '人教版';
+  if (/外研|WaiYan/i.test(s)) return '外研社';
+  if (/北师|BeiShi/i.test(s)) return '北师大版';
+  if (/冀教|JiJiao/i.test(s)) return '冀教版';
+  if (/译林|YiLin/i.test(s)) return '译林版';
+  if (/牛津|Oxford/i.test(s)) return '牛津版';
+  if (/剑桥|Cambridge/i.test(s)) return '剑桥版';
+  if (/raz-/i.test(s)) return 'RAZ分级';
+  if (/新概念|nce/i.test(s)) return '新概念';
+  if (d.language === 'zh') return '统编全科';
+  return d.category || '';
+}
+
+function renderLibraryView() {
   const virtuals = [
     dictManager.getById('__srs_due__'),
     dictManager.getById('__wordbook__'),
     dictManager.getById('__mistakes__'),
   ];
   const allCatalog = dictManager.catalog;
-
   const textOf = (d) =>
     `${d.name || ''} ${d.description || ''} ${d.category || ''} ${d.file || ''} ${Array.isArray(d.tags) ? d.tags.join(' ') : d.tags || ''}`;
 
-  // Reusable matchers
-  const isElementary = (d) =>
+  const isElem = (d) =>
     ['xiaoxue_all', 'cn_poetry', 'subj_math'].includes(d.id) ||
     /小学|一年级|二年级|三年级|四年级|五年级|六年级|PEPXiaoXue|PEP_SL|Cambridge_JOIN_IN|raz-/i.test(textOf(d));
-  const isJuniorHigh = (d) =>
+  const isJunior = (d) =>
     ['chuzhong_all', 'zhongkaohexin', 'cn_poetry', 'cn_idioms', 'subj_math', 'subj_physics', 'subj_chemistry', 'subj_history', 'subj_geography', 'subj_bio_politics'].includes(d.id) ||
     /初中|中考|七年级|八年级|九年级|PEPChuZhong|ZhongKao|juniorMiddle/i.test(textOf(d));
-  const isHighSchool = (d) =>
+  const isHigh = (d) =>
     ['hs_chinese', 'hs_politics', 'hs_history', 'hs_geography', 'gaokao3500'].includes(d.id) ||
     /高中|高考|GaoKao|GaoZhong/i.test(textOf(d));
+  const isCollege = (d) =>
+    ['中国考试', '国际考试'].includes(d.category) || /cet4|cet6|kaoyan|ielts|toefl|gre|gmat|sat|tem4|tem8|bec|nce|oxford|4000/i.test(textOf(d));
+  const isPro = (d) =>
+    d.category === '代码练习' || ['ja', 'de', 'kk', 'id', 'code'].includes(d.language);
 
-  const recommendedIds = new Set([
-    'xiaoxue_all', 'chuzhong_all', 'zhongkaohexin', 'gaokao3500',
-    'hs_chinese', 'hs_politics', 'hs_history', 'hs_geography',
-    'cn_poetry', 'cn_idioms', 'subj_math', 'subj_physics', 'subj_chemistry', 'subj_history', 'subj_geography', 'subj_bio_politics',
-    'cet4', 'cet6', 'kaoyan', 'ielts', 'toefl', 'gre',
-  ]);
-
-  const PRIMARY_TABS = [
-    { id: 'recommend', label: '⭐ 推荐' },
+  const STAGES = [
     {
-      id: 'english',
-      label: '🔤 英语',
-      subs: [
-        { id: 'all', label: '全部英语', fn: (d) => d.language === 'en' },
-        { id: 'elementary', label: '小学', fn: (d) => d.language === 'en' && isElementary(d) },
-        { id: 'junior', label: '初中 / 中考', fn: (d) => d.language === 'en' && isJuniorHigh(d) },
-        { id: 'high', label: '高中 / 高考', fn: (d) => d.language === 'en' && isHighSchool(d) },
-        { id: 'cet', label: '四六级', fn: (d) => /cet4|cet6|四级|六级/i.test(textOf(d)) },
-        { id: 'kaoyan', label: '考研', fn: (d) => /考研|kaoyan/i.test(textOf(d)) },
-        { id: 'ielts_toefl', label: '雅思 / 托福 / GRE', fn: (d) => /ielts|toefl|gre|gmat|sat|雅思|托福/i.test(textOf(d)) },
-        { id: 'classic', label: '新概念 / 专四专八', fn: (d) => /nce|新概念|tem4|tem8|bec|oxford|牛津/i.test(textOf(d)) },
+      id: 'elementary',
+      icon: '🎒',
+      name: '小学',
+      desc: '1–6年级',
+      baseFn: isElem,
+      grades: [
+        { id: 'all', label: '全部年级', fn: () => true },
+        { id: 'g_all', label: '小学全套/全科', fn: (d) => ['xiaoxue_all', 'cn_poetry', 'subj_math'].includes(d.id) },
+        { id: 'g1', label: '一年级', fn: (d) => /一年级|1_1|1_2/.test(textOf(d)) },
+        { id: 'g2', label: '二年级', fn: (d) => /二年级|2_1|2_2/.test(textOf(d)) },
+        { id: 'g3', label: '三年级', fn: (d) => /三年级|3_1|3_2/.test(textOf(d)) },
+        { id: 'g4', label: '四年级', fn: (d) => /四年级|4_1|4_2/.test(textOf(d)) },
+        { id: 'g5', label: '五年级', fn: (d) => /五年级|5_1|5_2/.test(textOf(d)) },
+        { id: 'g6', label: '六年级', fn: (d) => /六年级|6_1|6_2/.test(textOf(d)) },
+        { id: 'g_raz', label: '课外分级(RAZ/剑桥)', fn: (d) => /raz-|剑桥|Cambridge/i.test(textOf(d)) },
+      ],
+      editions: [
+        { id: 'all', label: '全部版本', fn: () => true },
+        { id: 'pep', label: '人教版 PEP', fn: (d) => /PEPXiaoXue|xiaoxue_all/i.test(textOf(d)) },
+        { id: 'pep_sl', label: '人教(新起点)', fn: (d) => /新起点|PEP_SL/i.test(textOf(d)) },
+        { id: 'waiyan', label: '外研社', fn: (d) => /外研|WaiYan/i.test(textOf(d)) },
+        { id: 'jijiao', label: '冀教版', fn: (d) => /冀教|JiJiao/i.test(textOf(d)) },
+        { id: 'yilin', label: '译林版', fn: (d) => /译林|YiLin/i.test(textOf(d)) },
+        { id: 'subj', label: '语文/数学', fn: (d) => d.language === 'zh' },
       ],
     },
-    { id: 'chinese', label: '📜 语文', fn: (d) => d.category === '语文' },
-    { id: 'math', label: '📐 数学', fn: (d) => d.id === 'subj_math' },
-    { id: 'physics', label: '⚡ 物理', fn: (d) => d.id === 'subj_physics' },
-    { id: 'chemistry', label: '🧪 化学', fn: (d) => d.id === 'subj_chemistry' },
-    { id: 'history', label: '🏛️ 历史', fn: (d) => /历史/.test(textOf(d)) && d.language === 'zh' },
-    { id: 'geography', label: '🌍 地理', fn: (d) => /地理/.test(textOf(d)) && d.language === 'zh' },
-    { id: 'politics', label: '⚖️ 政治', fn: (d) => /政治|道法/.test(textOf(d)) && d.language === 'zh' },
-    { id: 'bio', label: '🧬 生物', fn: (d) => /生物/.test(textOf(d)) && d.language === 'zh' },
+    {
+      id: 'junior',
+      icon: '🏫',
+      name: '初中',
+      desc: '7–9年级/中考',
+      baseFn: isJunior,
+      grades: [
+        { id: 'all', label: '全部年级', fn: () => true },
+        { id: 'j_all', label: '初中全套/中考', fn: (d) => ['chuzhong_all', 'zhongkaohexin'].includes(d.id) || /中考|ZhongKao/i.test(textOf(d)) },
+        { id: 'j7', label: '七年级', fn: (d) => /七年级|7_1|7_2/.test(textOf(d)) },
+        { id: 'j8', label: '八年级', fn: (d) => /八年级|8_1|8_2/.test(textOf(d)) },
+        { id: 'j9', label: '九年级', fn: (d) => /九年级|9_1|9_2/.test(textOf(d)) },
+        { id: 'j_subj', label: '语数理化史地政生', fn: (d) => d.language === 'zh' },
+      ],
+      editions: [
+        { id: 'all', label: '全部版本', fn: () => true },
+        { id: 'pep', label: '人教版', fn: (d) => /PEPChuZhong|chuzhong_all|人教/i.test(textOf(d)) },
+        { id: 'waiyan', label: '外研社', fn: (d) => /外研|WaiYan/i.test(textOf(d)) },
+        { id: 'oxford', label: '牛津/译林', fn: (d) => /牛津|Oxford|译林|YiLin/i.test(textOf(d)) },
+        { id: 'jijiao', label: '冀教/北师大', fn: (d) => /冀教|北师|BeiShi/i.test(textOf(d)) },
+        { id: 'subj', label: '统编全科', fn: (d) => d.language === 'zh' },
+      ],
+    },
+    {
+      id: 'high',
+      icon: '🎓',
+      name: '高中',
+      desc: '高一–高三/高考',
+      baseFn: isHigh,
+      grades: [
+        { id: 'all', label: '全部高中', fn: () => true },
+        { id: 'h_subj', label: '高中语政史地', fn: (d) => ['hs_chinese', 'hs_politics', 'hs_history', 'hs_geography'].includes(d.id) },
+        { id: 'h_gaokao', label: '高考英语核心', fn: (d) => /高考|GaoKao/i.test(textOf(d)) },
+        { id: 'h_bixiu', label: '必修 (高一/高二)', fn: (d) => /必修|_[1-5]_T|GaoZhong_[1-5]/i.test(textOf(d)) },
+        { id: 'h_xuanbi', label: '选必 (高二/高三)', fn: (d) => /选修|选必|_[6-9]|_1[01]/i.test(textOf(d)) },
+      ],
+      editions: [
+        { id: 'all', label: '全部版本', fn: () => true },
+        { id: 'tongbian', label: '统编全科(语政史地)', fn: (d) => d.language === 'zh' },
+        { id: 'pep', label: '人教版', fn: (d) => /人教|PEPGaoZhong/i.test(textOf(d)) },
+        { id: 'waiyan', label: '外研社', fn: (d) => /外研|WaiYan/i.test(textOf(d)) },
+        { id: 'beishi', label: '北师大版', fn: (d) => /北师|BeiShi/i.test(textOf(d)) },
+        { id: 'yilin', label: '译林/其他', fn: (d) => /译林|GaoKao/i.test(textOf(d)) },
+      ],
+    },
+    {
+      id: 'college',
+      icon: '🎯',
+      name: '大学/留学',
+      desc: '四六级/考研/雅思',
+      baseFn: isCollege,
+      grades: [
+        { id: 'all', label: '全部考级', fn: () => true },
+        { id: 'cet', label: '四六级 (CET4/6)', fn: (d) => /cet4|cet6|四级|六级/i.test(textOf(d)) },
+        { id: 'kaoyan', label: '考研英语', fn: (d) => /考研|kaoyan/i.test(textOf(d)) },
+        { id: 'ielts', label: '雅思 IELTS', fn: (d) => /ielts|雅思/i.test(textOf(d)) },
+        { id: 'toefl', label: '托福 TOEFL', fn: (d) => /toefl|托福/i.test(textOf(d)) },
+        { id: 'gre', label: 'GRE / GMAT / SAT', fn: (d) => /gre|gmat|sat/i.test(textOf(d)) },
+        { id: 'tem', label: '专四/专八/BEC', fn: (d) => /tem4|tem8|专四|专八|bec/i.test(textOf(d)) },
+        { id: 'nce', label: '新概念/牛津', fn: (d) => /nce|新概念|oxford|4000/i.test(textOf(d)) },
+      ],
+      editions: [],
+    },
     {
       id: 'pro',
-      label: '💻 编程/外语',
-      subs: [
-        { id: 'all', label: '全部', fn: (d) => d.category === '代码练习' || ['ja', 'de', 'kk', 'id', 'code'].includes(d.language) },
-        { id: 'code', label: '编程 / IT', fn: (d) => d.category === '代码练习' || d.language === 'code' },
-        { id: 'ja', label: '日语', fn: (d) => d.language === 'ja' || /日语|jlpt|n[1-5]/i.test(textOf(d)) },
-        { id: 'other_lang', label: '德语 / 其他语种', fn: (d) => !['en', 'zh', 'ja', 'code'].includes(d.language) },
+      icon: '💻',
+      name: '编程/外语',
+      desc: 'IT/日语/德语',
+      baseFn: isPro,
+      grades: [
+        { id: 'all', label: '全部', fn: () => true },
+        { id: 'code', label: '编程 / 程序员', fn: (d) => d.category === '代码练习' || d.language === 'code' },
+        { id: 'ja', label: '日语 JLPT', fn: (d) => d.language === 'ja' || /日语|jlpt|n[1-5]/i.test(textOf(d)) },
+        { id: 'other', label: '德语 / 其他', fn: (d) => !['en', 'zh', 'ja', 'code'].includes(d.language) },
       ],
+      editions: [],
     },
     {
       id: 'mine',
-      label: '❤️ 我的',
-      subs: [
-        { id: 'mybooks', label: '我的词本', virtualOnly: true },
+      icon: '❤️',
+      name: '我的/离线',
+      desc: '复习/生词/全库',
+      baseFn: () => true,
+      grades: [
+        { id: 'mybooks', label: '我的词本 (复习/生词/错题)', virtualOnly: true },
         { id: 'offline', label: '已离线可用', fn: (d) => Boolean(d.cached || d.local), includeVirtual: true },
-        { id: 'all_dicts', label: `全部 (${allCatalog.length})`, fn: () => true, includeVirtual: true },
+        { id: 'all_402', label: `全部词库 (${allCatalog.length})`, fn: () => true, includeVirtual: true },
       ],
+      editions: [],
     },
   ];
 
-  const activePrimary = PRIMARY_TABS.find((t) => t.id === state.dictCategory) || PRIMARY_TABS[0];
-  if (activePrimary.subs && !activePrimary.subs.some((s) => s.id === state.dictSubCategory)) {
-    state.dictSubCategory = activePrimary.subs[0].id;
+  const activeStage = STAGES.find((s) => s.id === state.libStage) || STAGES[0];
+  if (!activeStage.grades.some((g) => g.id === state.libGrade)) state.libGrade = activeStage.grades[0].id;
+  if (activeStage.editions.length && !activeStage.editions.some((e) => e.id === state.libEdition)) {
+    state.libEdition = activeStage.editions[0].id;
   }
 
-  // Render Primary Tabs
-  const tabsEl = $('dictCategoryTabs');
-  tabsEl.innerHTML = '';
-  PRIMARY_TABS.forEach((tab) => {
+  // Render Step 1: Stage Cards
+  const stageGrid = $('libStageGrid');
+  stageGrid.innerHTML = '';
+  STAGES.forEach((st) => {
     const btn = document.createElement('button');
-    btn.className = `filter-pill ${activePrimary.id === tab.id ? 'active' : ''}`;
-    btn.textContent = tab.label;
+    btn.className = `stage-card ${activeStage.id === st.id ? 'active' : ''}`;
+    btn.innerHTML = `
+      <span class="stage-icon">${st.icon}</span>
+      <span class="stage-name">${st.name}</span>
+      <span class="stage-desc">${st.desc}</span>
+    `;
     btn.addEventListener('click', () => {
-      state.dictCategory = tab.id;
-      state.dictSubCategory = tab.subs ? tab.subs[0].id : 'all';
-      renderDictModal();
+      state.libStage = st.id;
+      state.libGrade = st.grades[0].id;
+      state.libEdition = st.editions[0]?.id || 'all';
+      state.dictQuery = '';
+      $('dictSearchInput').value = '';
+      renderLibraryView();
     });
-    tabsEl.appendChild(btn);
+    stageGrid.appendChild(btn);
   });
 
-  // Render Secondary Sub-Tabs
-  const subEl = $('dictSubCategoryTabs');
   const q = state.dictQuery.trim().toLowerCase();
-  if (!q && activePrimary.subs) {
-    subEl.classList.remove('hidden');
-    subEl.innerHTML = '';
-    activePrimary.subs.forEach((sub) => {
-      const btn = document.createElement('button');
-      btn.className = `sub-pill ${state.dictSubCategory === sub.id ? 'active' : ''}`;
-      const count = sub.virtualOnly
-        ? virtuals.length
-        : allCatalog.filter(sub.fn).length + (sub.includeVirtual ? virtuals.length : 0);
-      btn.textContent = sub.id === 'all_dicts' ? sub.label : `${sub.label} (${count})`;
-      btn.addEventListener('click', () => {
-        state.dictSubCategory = sub.id;
-        renderDictModal();
-      });
-      subEl.appendChild(btn);
-    });
-  } else {
-    subEl.classList.add('hidden');
-  }
+  const stageBase = allCatalog.filter(activeStage.baseFn);
 
-  // Filter items
-  let items = [];
+  // Render Step 2 & 3: Grade & Edition rows
+  const gradeRow = $('libGradeRow');
+  const editionRow = $('libEditionRow');
+  const filterPanel = $('libFilterPanel');
+
   if (q) {
-    items = [...virtuals, ...allCatalog].filter((d) => textOf(d).toLowerCase().includes(q));
-  } else if (activePrimary.id === 'recommend') {
-    items = [...virtuals, ...allCatalog.filter((d) => recommendedIds.has(d.id))];
-  } else if (activePrimary.fn) {
-    items = allCatalog.filter(activePrimary.fn);
-  } else if (activePrimary.subs) {
-    const activeSub = activePrimary.subs.find((s) => s.id === state.dictSubCategory) || activePrimary.subs[0];
-    if (activeSub.virtualOnly) {
-      items = virtuals;
+    gradeRow.classList.add('hidden');
+    editionRow.classList.add('hidden');
+    filterPanel.classList.add('all-hidden');
+  } else {
+    filterPanel.classList.remove('all-hidden');
+    // Grades
+    gradeRow.classList.remove('hidden');
+    const gBox = $('libGradeTabs');
+    gBox.innerHTML = '';
+    activeStage.grades.forEach((g) => {
+      const btn = document.createElement('button');
+      btn.className = `sub-pill ${state.libGrade === g.id ? 'active' : ''}`;
+      btn.textContent = g.label;
+      btn.addEventListener('click', () => {
+        state.libGrade = g.id;
+        renderLibraryView();
+      });
+      gBox.appendChild(btn);
+    });
+
+    // Editions
+    if (activeStage.editions.length > 0) {
+      editionRow.classList.remove('hidden');
+      const eBox = $('libEditionTabs');
+      eBox.innerHTML = '';
+      activeStage.editions.forEach((ed) => {
+        const btn = document.createElement('button');
+        btn.className = `sub-pill ${state.libEdition === ed.id ? 'active' : ''}`;
+        btn.textContent = ed.label;
+        btn.addEventListener('click', () => {
+          state.libEdition = ed.id;
+          renderLibraryView();
+        });
+        eBox.appendChild(btn);
+      });
     } else {
-      items = [
-        ...(activeSub.includeVirtual ? virtuals : []),
-        ...allCatalog.filter(activeSub.fn),
-      ];
+      editionRow.classList.add('hidden');
     }
   }
 
-  // Sort offline/local decks to the top within each view for instant access
+  // Compute filtered items
+  let items = [];
+  if (q) {
+    items = [...virtuals, ...allCatalog].filter((d) => textOf(d).toLowerCase().includes(q));
+  } else {
+    const activeGrade = activeStage.grades.find((g) => g.id === state.libGrade) || activeStage.grades[0];
+    if (activeGrade.virtualOnly) {
+      items = virtuals;
+    } else {
+      const activeEdition = activeStage.editions.find((e) => e.id === state.libEdition);
+      let filtered = stageBase.filter(activeGrade.fn);
+      if (activeEdition && activeEdition.id !== 'all') {
+        filtered = filtered.filter(activeEdition.fn);
+      }
+      items = [...(activeGrade.includeVirtual ? virtuals : []), ...filtered];
+    }
+  }
+
+  // Sort offline/local decks first
   items.sort((a, b) => {
     const aV = a.id.startsWith('__') ? 2 : a.local || a.cached ? 1 : 0;
     const bV = b.id.startsWith('__') ? 2 : b.local || b.cached ? 1 : 0;
     return bV - aV;
   });
 
+  $('libResultCount').textContent = `共找到 ${items.length} 套课本 / 词库`;
+
   const grid = $('dictGrid');
   grid.innerHTML = '';
   if (items.length === 0) {
-    grid.innerHTML = `<p style="color:var(--text-muted);padding:12px;">未找到匹配的词库</p>`;
+    grid.innerHTML = `<p style="color:var(--text-muted);padding:16px;">当前年级与版本组合下暂无课本，可点「全部版本」或「全部年级」查看。</p>`;
     return;
   }
 
@@ -1226,17 +1365,21 @@ function renderDictModal() {
     const card = document.createElement('button');
     card.className = `dict-card ${d.id === state.currentDictId ? 'active' : ''}`;
     const isOffline = d.local || d.cached;
+    const edLabel = detectEditionLabel(d);
     card.innerHTML = `
       <div class="dict-card-top">
         <span class="dict-card-name">${escapeHtml(d.name)}</span>
         <span class="dict-badge ${isOffline ? 'offline' : 'cloud'}">${isOffline ? '离线可用' : '云端拉取'}</span>
       </div>
       <div class="dict-card-desc">${escapeHtml(d.description || d.category)}</div>
-      <div class="dict-card-meta">${d.length} 词 · ${escapeHtml(d.category)}</div>
+      <div class="dict-card-tags">
+        ${edLabel ? `<span class="dict-mini-tag">${escapeHtml(edLabel)}</span>` : ''}
+        <span class="dict-mini-tag">${d.length} 条</span>
+      </div>
     `;
-    card.addEventListener('click', () => {
-      $('modalDicts').classList.add('hidden');
-      selectDictionary(d.id);
+    card.addEventListener('click', async () => {
+      await selectDictionary(d.id);
+      setMode(state.prevStudyMode || 'card');
     });
     frag.appendChild(card);
   });
@@ -1337,6 +1480,7 @@ function bindEvents() {
   });
   $('btnOpenDicts').addEventListener('click', openDictModal);
   $('btnEmptyOpenDicts').addEventListener('click', openDictModal);
+  $('btnLibraryBack').addEventListener('click', () => setMode(state.prevStudyMode || 'card'));
   $('btnOpenDashboard').addEventListener('click', openDashboardModal);
   $('btnDueReview').addEventListener('click', () => {
     setMode('card');
@@ -1675,10 +1819,10 @@ function bindEvents() {
     renderListMode();
   });
 
-  // Dict modal search
+  // Library search
   $('dictSearchInput').addEventListener('input', (e) => {
     state.dictQuery = e.target.value;
-    renderDictModal();
+    renderLibraryView();
   });
 
   // Settings modal bindings
@@ -1767,7 +1911,7 @@ function bindEvents() {
   window.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (!$('modalDicts').classList.contains('hidden')) return;
+    if (state.mode === 'library' || state.mode === 'chat') return;
 
     if (e.code === 'ArrowRight') {
       e.preventDefault();
