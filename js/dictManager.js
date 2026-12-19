@@ -117,6 +117,18 @@ export class DictManager {
   }
 
   getById(id) {
+    if (id === '__srs_due__') {
+      const list = Storage.getDueSRSWords();
+      return {
+        id: '__srs_due__',
+        name: '🧠 今日待复习',
+        description: '按艾宾浩斯遗忘曲线自动安排的待复习单词',
+        category: '我的词本',
+        length: list.length,
+        local: true,
+        cached: true,
+      };
+    }
     if (id === '__wordbook__') {
       const list = Storage.getWordbook();
       return {
@@ -145,6 +157,9 @@ export class DictManager {
   }
 
   async loadWords(dictId, onStatus = null) {
+    if (dictId === '__srs_due__') {
+      return normalizeWords(Storage.getDueSRSWords());
+    }
     if (dictId === '__wordbook__') {
       return normalizeWords(Storage.getWordbook());
     }

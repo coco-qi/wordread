@@ -41,6 +41,14 @@ export const SCENARIOS = [
     openingZh: '我们来练口语吧！聊聊你最近在学的一个爱好或技能。',
     systemHint: 'an encouraging IELTS / CET speaking examiner asking follow-up questions',
   },
+  {
+    id: 'vocab',
+    name: '🎯 词库造句实战',
+    badge: 'Vocab',
+    opening: "Let's turn passive vocabulary into active speaking! Try making a sentence using any of the target words shown above.",
+    openingZh: '把刚背的单词用出来！试着用上方显示的任意目标词造一个英语句子，我会帮你纠错并继续对话。',
+    systemHint: 'helping the learner actively use target vocabulary words in natural English sentences and praising when they use them correctly',
+  },
 ];
 
 export const AI_PROVIDERS = {
@@ -216,7 +224,59 @@ const OFFLINE_FOLLOWUPS = {
     { en: 'Interesting perspective. How has it changed compared to five years ago?', zh: '很有意思的角度。和五年前相比有什么变化？' },
     { en: 'Could you give a specific example from your own experience?', zh: '能结合你自己的经历举一个具体的例子吗？' },
   ],
+  vocab: [
+    { en: 'Nice try! Can you use another target word above to continue the story?', zh: '很棒的尝试！能再用上方另一个目标词接着说一句吗？' },
+    { en: 'Well done putting that word into practice! Try making a question with one of the target words.', zh: '学以致用很棒！试着用其中一个目标词造一个疑问句吧。' },
+    { en: 'Great effort! Speaking new words out loud helps lock them into memory. Ready for the next one?', zh: '很棒！把新词大声说出来最能加深记忆。准备好用下一个词了吗？' },
+  ],
 };
+
+// Word-level LCS diff highlighter: renders wrong/removed words in red strikethrough and fixed/added words in green
+export function buildWordDiffHtml(original, corrected) {
+  const esc = (s) =>
+    String(s || '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
+
+  const a = String(original || '').trim().split(/\s+/).filter(Boolean);
+  const b = String(corrected || '').trim().split(/\s+/).filter(Boolean);
+  const m = a.length;
+  const n = b.length;
+
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      if (a[i].toLowerCase() === b[j].toLowerCase()) {
+        dp[i][j] = dp[i + 1][j + 1] + 1;
+      } else {
+        dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+  }
+
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < m || j < n) {
+    if (i < m && j < n && a[i].toLowerCase() === b[j].toLowerCase()) {
+      if (a[i] !== b[j]) {
+        out.push(`<del class="diff-del">${esc(a[i])}</del> <ins class="diff-ins">${esc(b[j])}</ins>`);
+      } else {
+        out.push(esc(b[j]));
+      }
+      i++;
+      j++;
+    } else if (j < n && (i === m || dp[i][j + 1] >= dp[i + 1][j])) {
+      out.push(`<ins class="diff-ins">${esc(b[j])}</ins>`);
+      j++;
+    } else {
+      out.push(`<del class="diff-del">${esc(a[i])}</del>`);
+      i++;
+    }
+  }
+  return out.join(' ');
+}
 
 function capitalizeSentence(str) {
   let s = str.trim();

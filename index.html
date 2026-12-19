@@ -41,10 +41,11 @@
     <!-- Desktop Mode Tabs -->
     <nav class="desktop-tabs" aria-label="学习模式">
       <button class="tab-btn active" data-mode="card">📖 卡片跟读</button>
-      <button class="tab-btn" data-mode="listen">🎧 磨耳朵连播</button>
+      <button class="tab-btn" data-mode="listen">🎧 磨耳朵</button>
       <button class="tab-btn" data-mode="chat">🎙️ 口语纠错</button>
-      <button class="tab-btn" data-mode="dictation">✍️ 听写拼写</button>
-      <button class="tab-btn" data-mode="list">📋 词表速览</button>
+      <button class="tab-btn" data-mode="quiz">🎯 速测</button>
+      <button class="tab-btn" data-mode="dictation">✍️ 听写</button>
+      <button class="tab-btn" data-mode="list">📋 词表</button>
     </nav>
 
     <!-- Chapter & Stats Bar -->
@@ -55,8 +56,8 @@
         <button id="btnNextGroup" class="mini-btn" title="下一组">›</button>
       </div>
       <div class="stats-inline">
-        <span class="stat-chip">今日朗读 <strong id="statToday">0</strong></span>
-        <span class="stat-chip">连续 <strong id="statStreak">1</strong> 天</span>
+        <button id="btnDueReview" class="stat-chip clickable due-chip hidden" title="进入艾宾浩斯今日待复习">🧠 待复习 <strong id="statDueCount">0</strong></button>
+        <button id="btnOpenDashboard" class="stat-chip clickable" title="查看学习数据仪表盘与打卡热力图">📊 今日 <strong id="statToday">0</strong> · <strong id="statStreak">1</strong>天</button>
       </div>
     </section>
 
@@ -95,6 +96,9 @@
 
           <div class="word-stage" id="wordStage">
             <h1 id="cardWord" class="word-title">loading...</h1>
+            <div id="cardWave" class="wave-bars" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
             <div class="phonetics-row">
               <button id="btnSpeakUS" class="phonetic-btn" title="美式发音">
                 <span class="accent-tag">美</span>
@@ -111,12 +115,23 @@
 
           <div id="cardTransBox" class="trans-box">
             <div id="cardTrans" class="trans-list"></div>
+            <div class="examples-wrap">
+              <button id="btnToggleExamples" class="examples-toggle-btn">📖 权威例句与同义词 ▾</button>
+              <div id="examplesPanel" class="examples-panel hidden"></div>
+            </div>
           </div>
           <div id="cardTransHidden" class="trans-hidden hidden">
             点击显示中文释义（快捷键 H）
           </div>
 
-          <div class="swipe-hint">左右滑动卡片可切换单词 · 空格键重读</div>
+          <!-- Ebbinghaus SRS Rating Bar -->
+          <div class="srs-bar" id="srsBar">
+            <button class="srs-btn again" data-srs="again">😣 不认识<small>5分钟后重现</small></button>
+            <button class="srs-btn hard" data-srs="hard">🤔 模糊<small>1天后复习</small></button>
+            <button class="srs-btn good" data-srs="good">😎 认识<small>按记忆曲线推后</small></button>
+          </div>
+
+          <div class="swipe-hint">左右滑动切换单词 · 空格重读 · 选记忆程度自动排期复习</div>
         </div>
 
         <div class="card-controls">
@@ -252,12 +267,14 @@
           <div class="chat-topbar">
             <div id="chatScenarioTabs" class="chat-scenarios"></div>
             <div class="chat-toolbar-actions">
+              <button id="btnChatCallMode" class="chip-btn" title="外教说完自动开麦，像打电话一样连续对话">📞 连续通话</button>
               <button id="btnChatAIConfig" class="chip-btn" title="配置 AI 外教 API">🤖 离线纠错</button>
               <button id="btnChatCorrections" class="chip-btn" title="查看收藏的错句">📝 错句本</button>
               <button id="btnChatReset" class="chip-btn" title="开始新对话">🔄 重置</button>
             </div>
           </div>
 
+          <div id="chatVocabBar" class="chat-vocab-bar hidden"></div>
           <div id="chatMessages" class="chat-messages"></div>
 
           <div class="chat-composer">
@@ -281,6 +298,30 @@
           </div>
         </div>
       </section>
+
+      <!-- MODE 6: Quick Quiz (四选一速测) -->
+      <section id="viewQuiz" class="mode-view hidden">
+        <div class="quiz-card">
+          <div class="quiz-subtabs">
+            <div class="seg-group" id="quizTypeGroup">
+              <button data-qtype="en2zh" class="active">看英选汉</button>
+              <button data-qtype="audio2en">听音选词</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span id="quizCombo" class="card-badge">🔥 连击 0</span>
+              <button id="btnGoDictationFromQuiz" class="chip-btn">✍️ 切到听写</button>
+            </div>
+          </div>
+
+          <div class="quiz-prompt-box">
+            <h2 id="quizPromptWord" class="quiz-word">cancel</h2>
+            <button id="btnQuizSpeak" class="phonetic-btn">🔊 听发音</button>
+          </div>
+
+          <div id="quizOptions" class="quiz-options"></div>
+          <div id="quizFeedback" class="dictation-feedback hidden"></div>
+        </div>
+      </section>
     </main>
 
     <!-- Mobile Bottom Navigation -->
@@ -297,9 +338,9 @@
         <span class="mnav-icon">🎙️</span>
         <span>口语</span>
       </button>
-      <button class="mnav-btn" data-mode="dictation">
-        <span class="mnav-icon">✍️</span>
-        <span>听写</span>
+      <button class="mnav-btn" data-mode="quiz">
+        <span class="mnav-icon">🎯</span>
+        <span>速测</span>
       </button>
       <button class="mnav-btn" data-mode="list">
         <span class="mnav-icon">📋</span>
@@ -334,6 +375,15 @@
         <button class="close-btn" data-close="modalSettings" aria-label="关闭">✕</button>
       </div>
       <div class="settings-body">
+        <div class="setting-item">
+          <label>护眼主题皮肤</label>
+          <div class="seg-group" id="setThemeGroup">
+            <button data-theme="light">极简白</button>
+            <button data-theme="dark">暗夜蓝</button>
+            <button data-theme="sage">莫兰迪绿</button>
+            <button data-theme="paper">暖纸</button>
+          </div>
+        </div>
         <div class="setting-item">
           <label>默认发音口音</label>
           <div class="seg-group" id="setAccentGroup">
@@ -478,6 +528,20 @@
         <button class="close-btn" data-close="modalCorrections" aria-label="关闭">✕</button>
       </div>
       <div id="correctionsList" class="settings-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: Learning Dashboard & Heatmap -->
+  <div id="modalDashboard" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalDashboardTitle">
+    <div class="modal-sheet modal-large">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalDashboardTitle">📊 学习数据与打卡热力图</h2>
+          <p class="modal-sub">记录你的每一次朗读、复习与口语练习</p>
+        </div>
+        <button class="close-btn" data-close="modalDashboard" aria-label="关闭">✕</button>
+      </div>
+      <div id="dashboardBody" class="settings-body"></div>
     </div>
   </div>
 

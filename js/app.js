@@ -1,7 +1,8 @@
-import { Storage } from './storage.js';
+import { Storage, formatDateKey } from './storage.js';
 import { DictManager } from './dictManager.js';
 import { SpeechEngine } from './speech.js';
-import { SCENARIOS, AI_PROVIDERS, analyzeOffline, analyzeWithAI, SpeechRecognizer } from './chatCoach.js';
+import { SCENARIOS, AI_PROVIDERS, analyzeOffline, analyzeWithAI, buildWordDiffHtml, SpeechRecognizer } from './chatCoach.js';
+import { fetchWordExamples } from './examples.js';
 
 const dictManager = new DictManager();
 const speech = new SpeechEngine();
@@ -32,7 +33,17 @@ const state = {
   chatScenarioId: 'free',
   chatMessages: [],
   chatSending: false,
+  chatCallMode: false,
+  chatTargetWords: [],
+  chatUsedTargets: new Set(),
   aiConfig: Storage.getAIConfig(),
+  // Quiz mode
+  quizType: 'en2zh', // 'en2zh' | 'audio2en'
+  quizCombo: 0,
+  quizLocked: false,
+  // Examples panel
+  examplesOpen: false,
+  lastStepDir: 0,
   // PWA install prompt
   deferredInstallPrompt: null,
 };
@@ -52,9 +63,15 @@ function setLoading(show, text = '正在加载词库...') {
   $('loadingBanner').classList.toggle('hidden', !show);
 }
 
+const THEME_ORDER = ['light', 'dark', 'sage', 'paper'];
+const THEME_ICONS = { light: '☀️', dark: '🌙', sage: '🌿', paper: '📜' };
+const THEME_NAMES = { light: '极简白', dark: '暗夜蓝', sage: '莫兰迪绿', paper: '暖纸护眼' };
+
 function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme);
-  $('btnTheme').textContent = theme === 'dark' ? '☀️' : '🌙';
+  const valid = THEME_ORDER.includes(theme) ? theme : 'light';
+  document.documentElement.setAttribute('data-theme', valid);
+  $('btnTheme').textContent = THEME_ICONS[valid];
+  $('btnTheme').title = `当前主题：${THEME_NAMES[valid]}（点击切换）`;
 }
 
 function getGroupCount() {
@@ -80,6 +97,9 @@ function updateStatsUI() {
   const stats = Storage.getStats();
   $('statToday').textContent = stats.todayReadCount;
   $('statStreak').textContent = stats.streakDays;
+  const dueCount = Storage.getDueSRSWords().length;
+  $('statDueCount').textContent = dueCount;
+  $('btnDueReview').classList.toggle('hidden', dueCount === 0);
 }
 
 function renderGroupSelector() {
@@ -122,12 +142,14 @@ function speakCurrentWord(overrideAccent = null, countStat = true) {
     updateStatsUI();
   }
   const titleEl = $('cardWord');
+  const waveEl = $('cardWave');
   speech.speakWord(w.name, {
     accent,
     rate: state.settings.rate,
     repeat: overrideAccent ? 1 : state.settings.repeatCount,
     onStateChange: (active) => {
       if (titleEl) titleEl.classList.toggle('speaking', active);
+      if (waveEl) waveEl.classList.toggle('active', active);
     },
   });
 }
@@ -147,6 +169,7 @@ function renderCurrentView() {
     dictation: $('viewDictation'),
     list: $('viewList'),
     chat: $('viewChat'),
+    quiz: $('viewQuiz'),
   };
 
   Object.entries(views).forEach(([k, el]) => {
@@ -164,12 +187,15 @@ function renderCurrentView() {
   }
 
   if (!hasWords) {
-    if (state.currentDictId === '__wordbook__') {
+    if (state.currentDictId === '__srs_due__') {
+      $('emptyTitle').textContent = '🎉 今日待复习已全部清空！';
+      $('emptyDesc').textContent = '继续在卡片跟读中点「不认识 / 模糊 / 认识」，系统会按艾宾浩斯曲线自动安排下次复习。';
+    } else if (state.currentDictId === '__wordbook__') {
       $('emptyTitle').textContent = '生词本还是空的';
       $('emptyDesc').textContent = '在任意词库中点击「☆ 生词」即可收藏到这里集中朗读。';
     } else if (state.currentDictId === '__mistakes__') {
       $('emptyTitle').textContent = '太棒了，暂无错题';
-      $('emptyDesc').textContent = '在「听写拼写」模式中拼错的单词会自动收录到这里。';
+      $('emptyDesc').textContent = '在「听写拼写」或「速测」中答错的单词会自动收录到这里。';
     } else {
       $('emptyTitle').textContent = '当前词库为空';
       $('emptyDesc').textContent = '请点击下方按钮切换其他词库。';
@@ -181,6 +207,7 @@ function renderCurrentView() {
   if (state.mode === 'card') renderCardMode();
   if (state.mode === 'listen') renderListenMode();
   if (state.mode === 'dictation') renderDictationMode();
+  if (state.mode === 'quiz') renderQuizMode();
   if (state.mode === 'list') renderListMode();
 }
 
@@ -188,6 +215,21 @@ function renderCardMode() {
   const grp = getCurrentGroupWords();
   const w = getCurrentWord();
   if (!w) return;
+
+  // Trigger smooth slide animation when stepping
+  if (state.lastStepDir !== 0) {
+    const cardEl = $('wordCard');
+    cardEl.classList.remove('card-anim-next', 'card-anim-prev');
+    void cardEl.offsetWidth;
+    cardEl.classList.add(state.lastStepDir > 0 ? 'card-anim-next' : 'card-anim-prev');
+    state.lastStepDir = 0;
+  }
+
+  // Collapse examples panel on word change
+  state.examplesOpen = false;
+  $('examplesPanel').classList.add('hidden');
+  $('examplesPanel').innerHTML = '';
+  $('btnToggleExamples').textContent = '📖 权威例句与同义词 ▾';
 
   $('cardIndex').textContent = `${state.wordIndex + 1} / ${grp.length}`;
   $('cardWord').textContent = w.name;
@@ -362,8 +404,55 @@ function escapeHtml(str) {
 }
 
 // ==================== AI ENGLISH CHAT & CORRECTION ====================
+function pickChatTargetWords() {
+  const pool = getCurrentGroupWords().length >= 3 ? getCurrentGroupWords() : state.allWords;
+  const copy = [...pool];
+  const picked = [];
+  while (picked.length < 3 && copy.length > 0) {
+    const idx = Math.floor(Math.random() * copy.length);
+    picked.push(copy.splice(idx, 1)[0]);
+  }
+  state.chatTargetWords = picked;
+  state.chatUsedTargets = new Set();
+}
+
+function renderChatVocabBar() {
+  const bar = $('chatVocabBar');
+  if (!bar) return;
+  if (state.chatScenarioId !== 'vocab') {
+    bar.classList.add('hidden');
+    return;
+  }
+  if (state.chatTargetWords.length === 0) pickChatTargetWords();
+  bar.classList.remove('hidden');
+  bar.innerHTML = `<span style="font-weight:700;color:var(--primary);">🎯 目标词（点击朗读）：</span>`;
+  state.chatTargetWords.forEach((w) => {
+    const used = state.chatUsedTargets.has(w.name.toLowerCase());
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = `vocab-target-chip ${used ? 'used' : ''}`;
+    chip.textContent = `${used ? '✓ ' : ''}${w.name}`;
+    chip.title = w.trans.join('；');
+    chip.addEventListener('click', () => {
+      speech.speakWord(w.name, { accent: state.settings.accent, rate: state.settings.rate, repeat: 1 });
+      showToast(`${w.name}：${w.trans[0] || ''}`, 2400);
+    });
+    bar.appendChild(chip);
+  });
+  const refreshBtn = document.createElement('button');
+  refreshBtn.type = 'button';
+  refreshBtn.className = 'msg-mini-btn';
+  refreshBtn.textContent = '换一组';
+  refreshBtn.addEventListener('click', () => {
+    pickChatTargetWords();
+    renderChatVocabBar();
+  });
+  bar.appendChild(refreshBtn);
+}
+
 function initChatScenario(scenarioId) {
   state.chatScenarioId = scenarioId;
+  if (scenarioId === 'vocab') pickChatTargetWords();
   const sc = SCENARIOS.find((s) => s.id === scenarioId) || SCENARIOS[0];
   state.chatMessages = [
     {
@@ -407,6 +496,11 @@ function renderChatView() {
   });
 
   updateChatAIBadge();
+  renderChatVocabBar();
+  $('btnChatCallMode')?.classList.toggle('mastered', state.chatCallMode);
+  if ($('btnChatCallMode')) {
+    $('btnChatCallMode').textContent = state.chatCallMode ? '📞 连续通话中' : '📞 连续通话';
+  }
 
   const feed = $('chatMessages');
   feed.innerHTML = '';
@@ -429,6 +523,12 @@ function renderChatView() {
         ${
           !c.isCorrect
             ? `<div class="corr-line">
+                 <div>
+                   <span class="corr-label">🔍 逐词修改对比（红删绿改）</span>
+                   <div>${buildWordDiffHtml(c.original, c.corrected)}</div>
+                 </div>
+               </div>
+               <div class="corr-line">
                  <div>
                    <span class="corr-label">✅ 更正后的正确说法</span>
                    <span class="corr-text-fixed">${escapeHtml(c.corrected)}</span>
@@ -528,6 +628,16 @@ async function sendChatMessage(rawText) {
   }
 
   state.chatSending = false;
+  // Track target vocab usage in vocab scenario
+  if (state.chatScenarioId === 'vocab') {
+    const lower = text.toLowerCase();
+    state.chatTargetWords.forEach((w) => {
+      if (lower.includes(w.name.toLowerCase())) {
+        state.chatUsedTargets.add(w.name.toLowerCase());
+      }
+    });
+  }
+
   state.chatMessages.push({ role: 'correction', data: result });
   state.chatMessages.push({
     role: 'tutor',
@@ -535,12 +645,190 @@ async function sendChatMessage(rawText) {
     zh: result.replyZh,
     showZh: false,
   });
-  Storage.recordRead();
+  Storage.recordRead('chat');
   updateStatsUI();
   renderChatView();
 
-  if (state.aiConfig.autoSpeakReply) {
-    speech.speakSentence(result.reply, { accent: state.settings.accent, rate: state.settings.rate });
+  if (state.aiConfig.autoSpeakReply || state.chatCallMode) {
+    await speech.speakSentence(result.reply, { accent: state.settings.accent, rate: state.settings.rate });
+    if (state.chatCallMode && state.mode === 'chat' && !recognizer.listening) {
+      startChatMic();
+    }
+  }
+}
+
+// ==================== QUIZ MODE (四选一速测) ====================
+function renderQuizMode() {
+  const grp = getCurrentGroupWords();
+  const w = getCurrentWord();
+  if (!w || grp.length === 0) return;
+
+  state.quizLocked = false;
+  $('quizCombo').textContent = `🔥 连击 ${state.quizCombo}`;
+  $('quizFeedback').classList.add('hidden');
+  document.querySelectorAll('#quizTypeGroup button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.qtype === state.quizType);
+  });
+
+  const isAudio = state.quizType === 'audio2en';
+  $('quizPromptWord').textContent = isAudio ? '🎧 听发音选出正确单词' : w.name;
+
+  // Build 3 distractors from allWords
+  const pool = state.allWords.filter((item) => item.name.toLowerCase() !== w.name.toLowerCase());
+  const distractors = [];
+  const used = new Set([w.name.toLowerCase()]);
+  while (distractors.length < 3 && pool.length > distractors.length) {
+    const cand = pool[Math.floor(Math.random() * pool.length)];
+    if (!used.has(cand.name.toLowerCase())) {
+      used.add(cand.name.toLowerCase());
+      distractors.push(cand);
+    }
+  }
+  const choices = [w, ...distractors].sort(() => Math.random() - 0.5);
+
+  const box = $('quizOptions');
+  box.innerHTML = '';
+  choices.forEach((choice) => {
+    const btn = document.createElement('button');
+    btn.className = 'quiz-opt-btn';
+    btn.textContent = isAudio ? `${choice.name}` : (choice.trans.join('；') || choice.name);
+    btn.addEventListener('click', () => {
+      if (state.quizLocked) return;
+      state.quizLocked = true;
+      const isRight = choice.name.toLowerCase() === w.name.toLowerCase();
+      const fb = $('quizFeedback');
+      fb.classList.remove('hidden', 'ok', 'err');
+
+      box.querySelectorAll('button').forEach((b, i) => {
+        b.disabled = true;
+        if (choices[i].name.toLowerCase() === w.name.toLowerCase()) b.classList.add('correct');
+      });
+
+      if (isRight) {
+        state.quizCombo += 1;
+        Storage.updateQuizBestStreak(state.quizCombo);
+        Storage.recordRead('word');
+        Storage.rateWordSRS(w, 'good');
+        updateStatsUI();
+        fb.classList.add('ok');
+        fb.textContent = `✅ 答对了！${w.name} — ${w.trans[0] || ''}`;
+        setTimeout(() => stepWord(1, true), 700);
+      } else {
+        btn.classList.add('wrong');
+        state.quizCombo = 0;
+        Storage.addMistake(w, state.currentDictId);
+        Storage.rateWordSRS(w, 'again');
+        updateStatsUI();
+        fb.classList.add('err');
+        fb.textContent = `❌ 正确答案：${w.name}（${w.trans[0] || ''}），已加入错题本与待复习`;
+        setTimeout(() => stepWord(1, true), 1500);
+      }
+      $('quizCombo').textContent = `🔥 连击 ${state.quizCombo}`;
+    });
+    box.appendChild(btn);
+  });
+
+  if (isAudio) {
+    speakCurrentWord(null, false);
+  }
+}
+
+// ==================== LEARNING DASHBOARD & HEATMAP ====================
+function openDashboardModal() {
+  const stats = Storage.getStats();
+  const masteredCount = Object.keys(Storage.getMasteredMap()).length;
+  const dueCount = Storage.getDueSRSWords().length;
+  const wordbookCount = Storage.getWordbook().length;
+  const hm = Storage.getHeatmap();
+
+  // Build 70-day (10-week) heatmap grid
+  const cells = [];
+  const today = new Date();
+  for (let i = 69; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const key = formatDateKey(d);
+    const cnt = hm[key] || 0;
+    const lvl = cnt === 0 ? '' : cnt < 5 ? 'l1' : cnt < 15 ? 'l2' : cnt < 35 ? 'l3' : 'l4';
+    cells.push(`<div class="hm-cell ${lvl}" title="${key}：学习 ${cnt} 次"></div>`);
+  }
+
+  const badges = [
+    { icon: '🌱', name: '初露锋芒 (学习≥10次)', ok: stats.totalReadCount >= 10 },
+    { icon: '🔥', name: '连续打卡 3 天', ok: stats.streakDays >= 3 },
+    { icon: '💯', name: '百词斩将 (累计≥100)', ok: stats.totalReadCount >= 100 },
+    { icon: '🎙️', name: '口语开口达人', ok: (stats.chatCount || 0) >= 3 },
+    { icon: '⚡', name: '速测 5 连击', ok: (stats.quizBestStreak || 0) >= 5 },
+    { icon: '🏆', name: '词汇大师 (掌握≥50)', ok: masteredCount >= 50 },
+  ];
+
+  $('dashboardBody').innerHTML = `
+    <div class="kpi-grid">
+      <div class="kpi-box"><div class="kpi-val">${stats.todayReadCount}</div><div class="kpi-lbl">今日学习次数</div></div>
+      <div class="kpi-box"><div class="kpi-val">${stats.streakDays} 天</div><div class="kpi-lbl">连续打卡</div></div>
+      <div class="kpi-box"><div class="kpi-val">${masteredCount}</div><div class="kpi-lbl">已掌握单词</div></div>
+      <div class="kpi-box"><div class="kpi-val">${dueCount}</div><div class="kpi-lbl">待复习词数</div></div>
+    </div>
+    <div class="heatmap-wrap">
+      <div style="display:flex;justify-content:space-between;font-size:0.82rem;font-weight:700;">
+        <span>📅 近 70 天学习热力图</span>
+        <span style="color:var(--text-muted);font-weight:500;">累计 ${stats.totalReadCount} 次 · 生词本 ${wordbookCount} 词</span>
+      </div>
+      <div class="heatmap-grid">${cells.join('')}</div>
+    </div>
+    <div>
+      <div style="font-size:0.84rem;font-weight:700;margin-bottom:8px;">🏅 成就徽章</div>
+      <div class="badge-shelf">
+        ${badges.map((b) => `<span class="ach-badge ${b.ok ? 'unlocked' : ''}">${b.icon} ${b.name}</span>`).join('')}
+      </div>
+    </div>
+  `;
+  $('modalDashboard').classList.remove('hidden');
+}
+
+// ==================== WORD EXAMPLES PANEL ====================
+async function toggleWordExamples() {
+  const panel = $('examplesPanel');
+  const btn = $('btnToggleExamples');
+  const w = getCurrentWord();
+  if (!w) return;
+
+  state.examplesOpen = !state.examplesOpen;
+  panel.classList.toggle('hidden', !state.examplesOpen);
+  btn.textContent = state.examplesOpen ? '📖 收起例句 ▴' : '📖 权威例句与同义词 ▾';
+  if (!state.examplesOpen) return;
+
+  panel.innerHTML = `<div style="font-size:0.84rem;color:var(--text-muted);">正在拉取权威英语例句...</div>`;
+  const data = await fetchWordExamples(w.name);
+  if (!state.examplesOpen || getCurrentWord()?.name !== w.name) return;
+
+  if (data.examples.length === 0) {
+    panel.innerHTML = `<div style="font-size:0.84rem;color:var(--text-muted);">暂未查到该词的在线例句（可前往「🎙️ 口语纠错 → 词库造句实战」练习造句）。</div>`;
+    return;
+  }
+
+  panel.innerHTML = '';
+  data.examples.forEach((ex) => {
+    const row = document.createElement('div');
+    row.className = 'example-item';
+    row.innerHTML = `
+      <div>
+        ${ex.pos ? `<span class="example-pos">${escapeHtml(ex.pos)}</span>` : ''}
+        <span>${escapeHtml(ex.sentence)}</span>
+      </div>
+      <button class="row-icon-btn btn-ex-spk" title="朗读例句">🔊</button>
+    `;
+    row.querySelector('.btn-ex-spk').addEventListener('click', () => {
+      speech.speakSentence(ex.sentence, { accent: state.settings.accent, rate: state.settings.rate });
+    });
+    panel.appendChild(row);
+  });
+
+  if (data.synonyms.length > 0) {
+    const synRow = document.createElement('div');
+    synRow.className = 'synonym-row';
+    synRow.innerHTML = `<span>同义词：</span>` + data.synonyms.map((s) => `<span class="synonym-pill">${escapeHtml(s)}</span>`).join('');
+    panel.appendChild(synRow);
   }
 }
 
@@ -662,6 +950,7 @@ async function startAutoPlay() {
 function stepWord(delta, speak = true) {
   const grp = getCurrentGroupWords();
   if (grp.length === 0) return;
+  state.lastStepDir = delta;
   let next = state.wordIndex + delta;
   if (next >= grp.length) {
     if (state.groupIndex + 1 < getGroupCount()) {
@@ -756,7 +1045,11 @@ function renderDictModal() {
   });
 
   const q = state.dictQuery.trim().toLowerCase();
-  const virtuals = [dictManager.getById('__wordbook__'), dictManager.getById('__mistakes__')];
+  const virtuals = [
+    dictManager.getById('__srs_due__'),
+    dictManager.getById('__wordbook__'),
+    dictManager.getById('__mistakes__'),
+  ];
   const recommendedIds = new Set(['cet4', 'cet6', 'kaoyan', 'ielts', 'toefl', 'gre', 'gaokao3500', 'zhongkao', 'bec_2', 'tem4', 'tem8', 'nce1', 'nce2', 'nce3', 'nce4']);
 
   let items = [];
@@ -816,6 +1109,9 @@ function renderDictModal() {
 
 // ==================== SETTINGS MODAL ====================
 function syncSettingsModalUI() {
+  document.querySelectorAll('#setThemeGroup button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.theme === state.settings.theme);
+  });
   document.querySelectorAll('#setAccentGroup button').forEach((b) => {
     b.classList.toggle('active', b.dataset.accent === state.settings.accent);
   });
@@ -841,6 +1137,33 @@ function updateSettings(patch) {
   renderCurrentView();
 }
 
+function startChatMic() {
+  const micBtn = $('btnChatMic');
+  const hint = $('chatMicHint');
+  speech.stop();
+  const ok = recognizer.start({
+    onInterim: (txt) => {
+      $('chatInput').value = txt;
+    },
+    onFinal: (txt) => {
+      if (txt) sendChatMessage(txt);
+    },
+    onError: (msg) => {
+      showToast(msg, 3200);
+    },
+    onEnd: () => {
+      micBtn.classList.remove('recording');
+      micBtn.textContent = '🎙️';
+      hint.classList.add('hidden');
+    },
+  });
+  if (ok) {
+    micBtn.classList.add('recording');
+    micBtn.textContent = '⏹';
+    hint.classList.remove('hidden');
+  }
+}
+
 // ==================== EVENTS & SHORTCUTS ====================
 function bindEvents() {
   // Mode tabs (desktop + mobile)
@@ -849,8 +1172,40 @@ function bindEvents() {
   });
   $('btnOpenDicts').addEventListener('click', openDictModal);
   $('btnEmptyOpenDicts').addEventListener('click', openDictModal);
+  $('btnOpenDashboard').addEventListener('click', openDashboardModal);
+  $('btnDueReview').addEventListener('click', () => {
+    setMode('card');
+    selectDictionary('__srs_due__');
+  });
+
+  // Examples & SRS rating bar on card
+  $('btnToggleExamples').addEventListener('click', toggleWordExamples);
+  $('srsBar').addEventListener('click', (e) => {
+    const rating = e.target.closest('.srs-btn')?.dataset.srs;
+    const w = getCurrentWord();
+    if (!rating || !w) return;
+    const res = Storage.rateWordSRS(w, rating);
+    Storage.recordRead('word');
+    updateStatsUI();
+    showToast(`已记录「${w.name}」：${res.label}`, 1600);
+    stepWord(1, true);
+  });
+
+  // Quiz mode bindings
+  $('quizTypeGroup').addEventListener('click', (e) => {
+    if (!e.target.dataset.qtype) return;
+    state.quizType = e.target.dataset.qtype;
+    renderQuizMode();
+  });
+  $('btnQuizSpeak').addEventListener('click', () => speakCurrentWord(null, false));
+  $('btnGoDictationFromQuiz').addEventListener('click', () => setMode('dictation'));
 
   // Chat / AI Coach bindings
+  $('btnChatCallMode').addEventListener('click', () => {
+    state.chatCallMode = !state.chatCallMode;
+    renderChatView();
+    showToast(state.chatCallMode ? '已开启连续通话：外教说完会自动开麦' : '已关闭连续通话模式');
+  });
   $('btnChatAIConfig').addEventListener('click', openAIConfigModal);
   $('btnChatCorrections').addEventListener('click', openCorrectionsModal);
   $('btnChatReset').addEventListener('click', () => {
@@ -878,28 +1233,7 @@ function bindEvents() {
       hint.classList.add('hidden');
       return;
     }
-    speech.stop();
-    const ok = recognizer.start({
-      onInterim: (txt) => {
-        $('chatInput').value = txt;
-      },
-      onFinal: (txt) => {
-        if (txt) sendChatMessage(txt);
-      },
-      onError: (msg) => {
-        showToast(msg, 3200);
-      },
-      onEnd: () => {
-        micBtn.classList.remove('recording');
-        micBtn.textContent = '🎙️';
-        hint.classList.add('hidden');
-      },
-    });
-    if (ok) {
-      micBtn.classList.add('recording');
-      micBtn.textContent = '⏹';
-      hint.classList.remove('hidden');
-    }
+    startChatMic();
   });
 
   $('aiProviderSelect').addEventListener('change', (e) => {
@@ -919,6 +1253,11 @@ function bindEvents() {
       autoSpeakReply: $('aiAutoSpeakReply').checked,
     });
     updateChatAIBadge();
+  renderChatVocabBar();
+  $('btnChatCallMode')?.classList.toggle('mastered', state.chatCallMode);
+  if ($('btnChatCallMode')) {
+    $('btnChatCallMode').textContent = state.chatCallMode ? '📞 连续通话中' : '📞 连续通话';
+  }
     $('modalAIConfig').classList.add('hidden');
     showToast(state.aiConfig.apiKey ? '已启用真 AI 外教模式！' : '已保存（当前为离线基础纠错模式）');
   });
@@ -927,15 +1266,29 @@ function bindEvents() {
     $('aiKeyInput').value = '';
     state.aiConfig = Storage.saveAIConfig({ apiKey: '' });
     updateChatAIBadge();
+  renderChatVocabBar();
+  $('btnChatCallMode')?.classList.toggle('mastered', state.chatCallMode);
+  if ($('btnChatCallMode')) {
+    $('btnChatCallMode').textContent = state.chatCallMode ? '📞 连续通话中' : '📞 连续通话';
+  }
     $('modalAIConfig').classList.add('hidden');
     showToast('已清空 Key，切回离线基础纠错');
   });
 
-  // Theme toggle
+  // Theme cycle (4 skins)
   $('btnTheme').addEventListener('click', () => {
-    const next = state.settings.theme === 'dark' ? 'light' : 'dark';
+    const idx = THEME_ORDER.indexOf(state.settings.theme);
+    const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
     updateSettings({ theme: next });
     applyTheme(next);
+    showToast(`已切换主题：${THEME_NAMES[next]}`);
+  });
+
+  $('setThemeGroup').addEventListener('click', (e) => {
+    const t = e.target.dataset.theme;
+    if (!t) return;
+    updateSettings({ theme: t });
+    applyTheme(t);
   });
 
   // Modals close

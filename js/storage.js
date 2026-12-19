@@ -1,4 +1,4 @@
-// LocalStorage persistence for settings, progress, wordbook, mistakes, mastered words, and stats
+// LocalStorage persistence for settings, progress, wordbook, mistakes, mastered, SRS, heatmap, AI & corrections
 
 const KEYS = {
   SETTINGS: 'wr_settings_v1',
@@ -9,6 +9,24 @@ const KEYS = {
   STATS: 'wr_stats_v1',
   AI_CONFIG: 'wr_ai_config_v1',
   CORRECTIONS: 'wr_corrections_v1',
+  SRS: 'wr_srs_v1',
+  HEATMAP: 'wr_heatmap_v1',
+};
+
+// Ebbinghaus review intervals in days (stage 0 = 10 minutes)
+export const SRS_INTERVAL_DAYS = [0, 1, 2, 4, 7, 15];
+
+const DEFAULT_SETTINGS = {
+  accent: 'us',           // 'us' | 'uk'
+  rate: 1.0,              // 0.6 ~ 1.5
+  repeatCount: 1,         // 1 ~ 3
+  autoSpeakOnNext: true,
+  speakChinese: false,
+  intervalMs: 1200,
+  groupSize: 25,
+  theme: 'light',         // 'light' | 'dark' | 'sage' | 'paper'
+  hideTrans: false,
+  shuffle: false,
 };
 
 const DEFAULT_AI_CONFIG = {
@@ -19,24 +37,10 @@ const DEFAULT_AI_CONFIG = {
   autoSpeakReply: true,
 };
 
-const DEFAULT_SETTINGS = {
-  accent: 'us',           // 'us' | 'uk'
-  rate: 1.0,              // 0.6 ~ 1.5
-  repeatCount: 1,         // 1 ~ 3
-  autoSpeakOnNext: true,
-  speakChinese: false,    // read Chinese meaning in Listen/Auto-play mode
-  intervalMs: 1200,       // pause between words in auto-play
-  groupSize: 25,          // words per chapter
-  theme: 'light',         // 'light' | 'dark'
-  hideTrans: false,
-  shuffle: false,
-};
-
-function todayStr() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+export function formatDateKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
 
@@ -169,17 +173,82 @@ export const Storage = {
     }
   },
 
+  // ==================== SRS (Ebbinghaus Forgetting Curve) ====================
+  getSRSMap() {
+    return readJSON(KEYS.SRS, {});
+  },
+
+  rateWordSRS(wordObj, rating) {
+    // rating: 'again' (不认识) | 'hard' (模糊) | 'good' (认识)
+    const map = this.getSRSMap();
+    const key = wordObj.name.toLowerCase();
+    const prev = map[key] || { stage: 0 };
+    let nextStage = prev.stage || 0;
+    let delayMs = 0;
+    let label = '';
+
+    if (rating === 'again') {
+      nextStage = 0;
+      delayMs = 5 * 60 * 1000; // 5 minutes
+      label = '5 分钟后重现';
+    } else if (rating === 'hard') {
+      nextStage = Math.max(1, Math.min(2, nextStage));
+      delayMs = 24 * 3600 * 1000;
+      label = '1 天后复习';
+    } else {
+      nextStage = Math.min(SRS_INTERVAL_DAYS.length - 1, nextStage + 1);
+      const days = SRS_INTERVAL_DAYS[nextStage];
+      delayMs = days * 24 * 3600 * 1000;
+      label = `${days} 天后复习`;
+      if (nextStage >= 4) {
+        const m = this.getMasteredMap();
+        m[key] = Date.now();
+        writeJSON(KEYS.MASTERED, m);
+      }
+    }
+
+    map[key] = {
+      name: wordObj.name,
+      trans: wordObj.trans || [],
+      usphone: wordObj.usphone || '',
+      ukphone: wordObj.ukphone || '',
+      stage: nextStage,
+      nextReviewAt: Date.now() + delayMs,
+      lastReviewedAt: Date.now(),
+    };
+    writeJSON(KEYS.SRS, map);
+    return { stage: nextStage, label };
+  },
+
+  getDueSRSWords() {
+    const map = this.getSRSMap();
+    const now = Date.now();
+    return Object.values(map)
+      .filter((item) => item && item.nextReviewAt <= now)
+      .sort((a, b) => a.nextReviewAt - b.nextReviewAt);
+  },
+
+  getSRSCount() {
+    return Object.keys(this.getSRSMap()).length;
+  },
+
+  // ==================== STATS & HEATMAP ====================
+  getHeatmap() {
+    return readJSON(KEYS.HEATMAP, {});
+  },
+
   getStats() {
-    const today = todayStr();
+    const today = formatDateKey();
     const stats = readJSON(KEYS.STATS, {
       todayDate: today,
       todayReadCount: 0,
       totalReadCount: 0,
       streakDays: 1,
       lastActiveDate: today,
+      chatCount: 0,
+      quizBestStreak: 0,
     });
     if (stats.todayDate !== today) {
-      // Check if yesterday was active for streak
       const last = new Date(stats.lastActiveDate || today);
       const now = new Date(today);
       const diffDays = Math.round((now - last) / 86400000);
@@ -196,13 +265,27 @@ export const Storage = {
     return stats;
   },
 
-  recordRead() {
+  recordRead(type = 'word') {
     const stats = this.getStats();
+    const today = formatDateKey();
     stats.todayReadCount += 1;
     stats.totalReadCount += 1;
-    stats.lastActiveDate = todayStr();
+    if (type === 'chat') stats.chatCount = (stats.chatCount || 0) + 1;
+    stats.lastActiveDate = today;
     writeJSON(KEYS.STATS, stats);
+
+    const hm = this.getHeatmap();
+    hm[today] = (hm[today] || 0) + 1;
+    writeJSON(KEYS.HEATMAP, hm);
     return stats;
+  },
+
+  updateQuizBestStreak(streak) {
+    const stats = this.getStats();
+    if (streak > (stats.quizBestStreak || 0)) {
+      stats.quizBestStreak = streak;
+      writeJSON(KEYS.STATS, stats);
+    }
   },
 
   getAIConfig() {
@@ -238,13 +321,16 @@ export const Storage = {
   exportAll() {
     return JSON.stringify(
       {
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
         settings: this.getSettings(),
         progress: this.getProgress(),
         wordbook: this.getWordbook(),
         mistakes: this.getMistakes(),
         mastered: this.getMasteredMap(),
+        srs: this.getSRSMap(),
+        heatmap: this.getHeatmap(),
+        corrections: this.getCorrections(),
         stats: this.getStats(),
       },
       null,
@@ -259,6 +345,9 @@ export const Storage = {
     if (Array.isArray(data.wordbook)) writeJSON(KEYS.WORDBOOK, data.wordbook);
     if (Array.isArray(data.mistakes)) writeJSON(KEYS.MISTAKES, data.mistakes);
     if (data.mastered && typeof data.mastered === 'object') writeJSON(KEYS.MASTERED, data.mastered);
+    if (data.srs && typeof data.srs === 'object') writeJSON(KEYS.SRS, data.srs);
+    if (data.heatmap && typeof data.heatmap === 'object') writeJSON(KEYS.HEATMAP, data.heatmap);
+    if (Array.isArray(data.corrections)) writeJSON(KEYS.CORRECTIONS, data.corrections);
     if (data.stats) writeJSON(KEYS.STATS, data.stats);
   },
 };
