@@ -1,5 +1,5 @@
-// Service Worker for offline PWA support
-const CACHE_NAME = 'wordread-pwa-v2';
+// Service Worker for offline PWA support (Network-First for app code, Cache-First for dicts/icons)
+const CACHE_NAME = 'wordread-pwa-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -37,25 +37,37 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
 
-  // Do not intercept third-party audio API calls
-  if (url.hostname === 'dict.youdao.com') return;
+  const isStaticData = url.pathname.includes('/data/') || url.pathname.includes('/icons/');
 
-  // Same-origin assets & local dicts: cache-first with background refresh
-  if (url.origin === self.location.origin) {
+  if (isStaticData) {
+    // Cache-first for large dictionary files and icons
     event.respondWith(
       caches.match(req).then((cached) => {
-        const fetched = fetch(req)
-          .then((res) => {
-            if (res && res.status === 200) {
-              const clone = res.clone();
-              caches.open(CACHE_NAME).then((c) => c.put(req, clone));
-            }
-            return res;
-          })
-          .catch(() => cached);
-        return cached || fetched;
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+          }
+          return res;
+        });
       })
     );
+    return;
   }
+
+  // Network-first for HTML, JS, CSS, manifest so phone PWA always gets latest updates when online
+  event.respondWith(
+    fetch(req, { cache: 'no-cache' })
+      .then((res) => {
+        if (res && res.status === 200) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req))
+  );
 });

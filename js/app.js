@@ -1209,6 +1209,21 @@ function bindEvents() {
     e.target.value = '';
   });
 
+  $('btnForceUpdate')?.addEventListener('click', async () => {
+    showToast('正在清理缓存并获取最新版本...');
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {}
+    window.location.reload();
+  });
+
   // Keyboard shortcuts (desktop)
   window.addEventListener('keydown', (e) => {
     const tag = document.activeElement?.tagName;
@@ -1245,9 +1260,18 @@ async function init() {
   updateStatsUI();
   bindEvents();
 
-  // Register PWA Service Worker
+  // Register PWA Service Worker & auto-reload when updated
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    let refreshed = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshed) return;
+      refreshed = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => reg.update().catch(() => {}))
+      .catch(() => {});
   }
 
   setLoading(true, '正在初始化全量词库目录...');
