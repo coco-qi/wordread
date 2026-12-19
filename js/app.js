@@ -139,6 +139,14 @@ function isChineseSubject() {
   return meta?.language === 'zh';
 }
 
+function isPoeticSubject() {
+  return ['cn_poetry', 'hs_chinese'].includes(state.currentDictId);
+}
+
+function isStemSubject() {
+  return ['subj_math', 'subj_physics', 'subj_chemistry'].includes(state.currentDictId);
+}
+
 function speakCurrentWord(overrideAccent = null, countStat = true) {
   const w = getCurrentWord();
   if (!w) return;
@@ -156,6 +164,7 @@ function speakCurrentWord(overrideAccent = null, countStat = true) {
     accent,
     rate: state.settings.rate,
     repeat: overrideAccent ? 1 : state.settings.repeatCount,
+    poetic: isPoeticSubject(),
     onStateChange: (active) => {
       if (titleEl) titleEl.classList.toggle('speaking', active);
       if (waveEl) waveEl.classList.toggle('active', active);
@@ -241,6 +250,10 @@ function renderCardMode() {
   $('btnToggleExamples').textContent = '📖 权威例句与同义词 ▾';
 
   const isZh = isChineseSubject();
+  const cardEl = $('wordCard');
+  cardEl.classList.toggle('literary-mode', isPoeticSubject() || state.currentDictId === 'cn_idioms');
+  cardEl.classList.toggle('stem-mode', isStemSubject());
+
   $('cardIndex').textContent = `${state.wordIndex + 1} / ${grp.length}`;
   $('cardWord').textContent = w.name;
   if (isZh) {
@@ -1231,6 +1244,34 @@ function renderDictModal() {
 }
 
 // ==================== SETTINGS MODAL ====================
+function populateVoiceSelects() {
+  const enSel = $('setEnVoiceSelect');
+  const zhSel = $('setZhVoiceSelect');
+  if (!enSel || !zhSel) return;
+
+  const enLang = state.settings.accent === 'uk' ? 'en-GB' : 'en-US';
+  const enVoices = speech.getRankedVoices(enLang);
+  const zhVoices = speech.getRankedVoices('zh-CN');
+
+  enSel.innerHTML = `<option value="">自动优选最自然人声（推荐）</option>`;
+  enVoices.slice(0, 20).forEach((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.voiceURI;
+    opt.textContent = `${v.name} (${v.lang})`;
+    enSel.appendChild(opt);
+  });
+  enSel.value = state.settings.enVoice || '';
+
+  zhSel.innerHTML = `<option value="">自动优选最自然人声（推荐）</option>`;
+  zhVoices.slice(0, 20).forEach((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.voiceURI;
+    opt.textContent = `${v.name} (${v.lang})`;
+    zhSel.appendChild(opt);
+  });
+  zhSel.value = state.settings.zhVoice || '';
+}
+
 function syncSettingsModalUI() {
   document.querySelectorAll('#setThemeGroup button').forEach((b) => {
     b.classList.toggle('active', b.dataset.theme === state.settings.theme);
@@ -1238,6 +1279,7 @@ function syncSettingsModalUI() {
   document.querySelectorAll('#setAccentGroup button').forEach((b) => {
     b.classList.toggle('active', b.dataset.accent === state.settings.accent);
   });
+  populateVoiceSelects();
   $('setRateRange').value = String(state.settings.rate);
   $('setRateVal').textContent = `${state.settings.rate.toFixed(2).replace(/\.00$/, '.0')}x`;
   document.querySelectorAll('#setRepeatGroup button').forEach((b) => {
@@ -1643,6 +1685,27 @@ function bindEvents() {
   $('setAccentGroup').addEventListener('click', (e) => {
     if (e.target.dataset.accent) updateSettings({ accent: e.target.dataset.accent });
   });
+  $('setEnVoiceSelect').addEventListener('change', (e) => {
+    updateSettings({ enVoice: e.target.value });
+    speech.setPreferredVoices({ en: e.target.value, zh: state.settings.zhVoice });
+  });
+  $('setZhVoiceSelect').addEventListener('change', (e) => {
+    updateSettings({ zhVoice: e.target.value });
+    speech.setPreferredVoices({ en: state.settings.enVoice, zh: e.target.value });
+  });
+  $('btnTestEnVoice').addEventListener('click', () => {
+    speech.speakSentence("Hi there! Learning English every day makes a huge difference. Let's keep going!", {
+      accent: state.settings.accent,
+      rate: state.settings.rate,
+    });
+  });
+  $('btnTestZhVoice').addEventListener('click', () => {
+    speech.speakWord('床前明月光，疑是地上霜。举头望明月，低头思故乡。', {
+      lang: 'zh',
+      rate: state.settings.rate,
+      poetic: true,
+    });
+  });
   $('setRateRange').addEventListener('input', (e) => {
     updateSettings({ rate: Number(e.target.value) });
   });
@@ -1733,6 +1796,7 @@ function bindEvents() {
 // ==================== INIT ====================
 async function init() {
   applyTheme(state.settings.theme);
+  speech.setPreferredVoices({ en: state.settings.enVoice, zh: state.settings.zhVoice });
   updateStatsUI();
   bindEvents();
 

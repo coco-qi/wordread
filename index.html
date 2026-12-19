@@ -393,6 +393,20 @@
           </div>
         </div>
         <div class="setting-item">
+          <label for="setEnVoiceSelect">🗣️ 英语人声音色（优先选 Natural / Neural 更真人）</label>
+          <div style="display:flex;gap:8px;">
+            <select id="setEnVoiceSelect" class="search-input" style="flex:1;"></select>
+            <button type="button" id="btnTestEnVoice" class="secondary-btn" style="white-space:nowrap;">试听</button>
+          </div>
+        </div>
+        <div class="setting-item">
+          <label for="setZhVoiceSelect">🗣️ 中文人声音色（推荐 晓晓 / 云希 / Siri）</label>
+          <div style="display:flex;gap:8px;">
+            <select id="setZhVoiceSelect" class="search-input" style="flex:1;"></select>
+            <button type="button" id="btnTestZhVoice" class="secondary-btn" style="white-space:nowrap;">试听</button>
+          </div>
+        </div>
+        <div class="setting-item">
           <label>朗读语速：<strong id="setRateVal">1.0x</strong></label>
           <input type="range" id="setRateRange" min="0.6" max="1.5" step="0.05" value="1.0" />
         </div>

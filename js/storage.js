@@ -27,6 +27,8 @@ const DEFAULT_SETTINGS = {
   theme: 'light',         // 'light' | 'dark' | 'sage' | 'paper'
   hideTrans: false,
   shuffle: false,
+  enVoice: '',
+  zhVoice: '',
 };
 
 const DEFAULT_AI_CONFIG = {
