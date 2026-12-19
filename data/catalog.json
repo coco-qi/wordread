@@ -1,5 +1,37 @@
 [
     {
+        "id":  "xiaoxue_all",
+        "name":  "小学英语全套 (3-6年级)",
+        "description":  "人教版小学三至六年级去重总词库",
+        "category":  "小学英语",
+        "tags":  [
+                     "小学",
+                     "人教版"
+                 ],
+        "file":  "XiaoXue_All.json",
+        "url":  "/dicts/XiaoXue_All.json",
+        "length":  819,
+        "language":  "en",
+        "languageCategory":  "en",
+        "local":  true
+    },
+    {
+        "id":  "chuzhong_all",
+        "name":  "初中英语全套 (7-9年级)",
+        "description":  "人教版初中七至九年级去重总词库",
+        "category":  "初中英语",
+        "tags":  [
+                     "初中",
+                     "人教版"
+                 ],
+        "file":  "ChuZhong_All.json",
+        "url":  "/dicts/ChuZhong_All.json",
+        "length":  2289,
+        "language":  "en",
+        "languageCategory":  "en",
+        "local":  true
+    },
+    {
         "id":  "cet4",
         "name":  "CET-4",
         "description":  "大学英语四级词库",
@@ -2081,7 +2113,7 @@
         "length":  2140,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "nce1",
@@ -2211,7 +2243,7 @@
         "length":  64,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "san2",
@@ -2224,7 +2256,7 @@
         "length":  72,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "si1",
@@ -2237,7 +2269,7 @@
         "length":  84,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "si2",
@@ -2250,7 +2282,7 @@
         "length":  104,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "wu1",
@@ -2263,7 +2295,7 @@
         "length":  131,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "wu2",
@@ -2276,7 +2308,7 @@
         "length":  156,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "liu1",
@@ -2289,7 +2321,7 @@
         "length":  130,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "liu2",
@@ -2302,7 +2334,7 @@
         "length":  108,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "pep-sl-yi1",
@@ -2471,7 +2503,7 @@
         "length":  392,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "qi2",
@@ -2484,7 +2516,7 @@
         "length":  492,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "ba1",
@@ -2497,7 +2529,7 @@
         "length":  419,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "ba2",
@@ -2510,7 +2542,7 @@
         "length":  466,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "jiu",
@@ -2523,7 +2555,7 @@
         "length":  551,
         "language":  "en",
         "languageCategory":  "en",
-        "local":  false
+        "local":  true
     },
     {
         "id":  "renjiaogaozhong1",

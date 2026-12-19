@@ -1030,7 +1030,7 @@ function openDictModal() {
 }
 
 function renderDictModal() {
-  const categories = ['推荐', '我的词本', '离线可用', '中国考试', '国际考试', '青少年英语', '代码练习', '全部'];
+  const categories = ['推荐', '小学英语', '初中英语', '中国考试', '国际考试', '我的词本', '离线可用', '青少年英语', '代码练习', '全部'];
   const tabsEl = $('dictCategoryTabs');
   tabsEl.innerHTML = '';
   categories.forEach((cat) => {
@@ -1050,7 +1050,17 @@ function renderDictModal() {
     dictManager.getById('__wordbook__'),
     dictManager.getById('__mistakes__'),
   ];
-  const recommendedIds = new Set(['cet4', 'cet6', 'kaoyan', 'ielts', 'toefl', 'gre', 'gaokao3500', 'zhongkao', 'bec_2', 'tem4', 'tem8', 'nce1', 'nce2', 'nce3', 'nce4']);
+  const recommendedIds = new Set([
+    'xiaoxue_all', 'chuzhong_all', 'zhongkaohexin',
+    'cet4', 'cet6', 'kaoyan', 'ielts', 'toefl', 'gre', 'gaokao3500',
+    'bec_2', 'tem4', 'tem8', 'nce1', 'nce2', 'nce3', 'nce4',
+  ]);
+  const isElementary = (d) =>
+    d.category === '小学英语' ||
+    /小学|一年级|二年级|三年级|四年级|五年级|六年级|PEPXiaoXue|PEP_SL|Cambridge_JOIN_IN|raz-/i.test(`${d.name} ${d.description} ${d.file}`);
+  const isJuniorHigh = (d) =>
+    d.category === '初中英语' ||
+    /初中|中考|七年级|八年级|九年级|PEPChuZhong|ZhongKao|juniorMiddle/i.test(`${d.name} ${d.description} ${d.file}`);
 
   let items = [];
   if (q) {
@@ -1068,8 +1078,12 @@ function renderDictModal() {
   } else if (state.dictCategory === '推荐') {
     items = [
       ...virtuals,
-      ...dictManager.catalog.filter((d) => recommendedIds.has(d.id) || d.local),
+      ...dictManager.catalog.filter((d) => recommendedIds.has(d.id)),
     ];
+  } else if (state.dictCategory === '小学英语') {
+    items = dictManager.catalog.filter(isElementary);
+  } else if (state.dictCategory === '初中英语') {
+    items = dictManager.catalog.filter(isJuniorHigh);
   } else if (state.dictCategory === '离线可用') {
     items = [...virtuals, ...dictManager.catalog.filter((d) => d.cached || d.local)];
   } else if (state.dictCategory === '全部') {
