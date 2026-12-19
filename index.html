@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>WordRead · 随身读单词</title>
+  <meta name="description" content="内置四六级、考研、雅思、托福、GRE 及 380+ GitHub 全量词库的随身读单词软件，支持英美双音、磨耳朵连播、听写与离线安装到手机。" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="WordRead" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-logo" aria-hidden="true">🔊</span>
+          <span class="brand-name">WordRead</span>
+        </div>
+        <button id="btnOpenDicts" class="dict-pill" title="切换词库">
+          <span id="currentDictName">CET-4</span>
+          <span id="currentDictCount" class="dict-pill-count">2607词</span>
+          <span class="chevron">▾</span>
+        </button>
+      </div>
+      <div class="topbar-right">
+        <button id="btnInstallApp" class="icon-btn accent-pill" title="安装到手机">
+          <span>📱</span><span class="hide-xs">装到手机</span>
+        </button>
+        <button id="btnTheme" class="icon-btn" title="切换深浅主题" aria-label="切换主题">🌙</button>
+        <button id="btnSettings" class="icon-btn" title="朗读与学习设置" aria-label="设置">⚙️</button>
+      </div>
+    </header>
+
+    <!-- Desktop Mode Tabs -->
+    <nav class="desktop-tabs" aria-label="学习模式">
+      <button class="tab-btn active" data-mode="card">📖 卡片跟读</button>
+      <button class="tab-btn" data-mode="listen">🎧 磨耳朵连播</button>
+      <button class="tab-btn" data-mode="dictation">✍️ 听写拼写</button>
+      <button class="tab-btn" data-mode="list">📋 词表速览</button>
+    </nav>
+
+    <!-- Chapter & Stats Bar -->
+    <section class="subbar">
+      <div class="chapter-controls">
+        <button id="btnPrevGroup" class="mini-btn" title="上一组">‹</button>
+        <select id="groupSelect" class="group-select" aria-label="选择分组"></select>
+        <button id="btnNextGroup" class="mini-btn" title="下一组">›</button>
+      </div>
+      <div class="stats-inline">
+        <span class="stat-chip">今日朗读 <strong id="statToday">0</strong></span>
+        <span class="stat-chip">连续 <strong id="statStreak">1</strong> 天</span>
+      </div>
+    </section>
+
+    <!-- Progress Bar -->
+    <div class="progress-track">
+      <div id="groupProgressFill" class="progress-fill" style="width: 0%"></div>
+    </div>
+
+    <!-- Loading Banner -->
+    <div id="loadingBanner" class="loading-banner hidden">
+      <span class="spinner"></span>
+      <span id="loadingText">正在加载词库...</span>
+    </div>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Empty State (e.g. empty wordbook/mistakes) -->
+      <section id="emptyState" class="empty-state hidden">
+        <div class="empty-icon">📚</div>
+        <h2 id="emptyTitle">当前词本为空</h2>
+        <p id="emptyDesc">可以在卡片或词表中收藏生词，或切换其他词库开始学习。</p>
+        <button id="btnEmptyOpenDicts" class="primary-btn">选择词库</button>
+      </section>
+
+      <!-- MODE 1: Card Reading Mode -->
+      <section id="viewCard" class="mode-view">
+        <div id="wordCard" class="word-card">
+          <div class="card-top-meta">
+            <span id="cardIndex" class="card-badge">1 / 25</span>
+            <div class="card-top-actions">
+              <button id="btnToggleTrans" class="chip-btn" title="隐藏/显示释义 (H)">👁️ 释义</button>
+              <button id="btnMastered" class="chip-btn" title="标记已掌握">✓ 已掌握</button>
+              <button id="btnStar" class="chip-btn" title="收藏到生词本 (S)">☆ 生词</button>
+            </div>
+          </div>
+
+          <div class="word-stage" id="wordStage">
+            <h1 id="cardWord" class="word-title">loading...</h1>
+            <div class="phonetics-row">
+              <button id="btnSpeakUS" class="phonetic-btn" title="美式发音">
+                <span class="accent-tag">美</span>
+                <span id="cardUSPhone">/.../</span>
+                <span class="spk">🔊</span>
+              </button>
+              <button id="btnSpeakUK" class="phonetic-btn" title="英式发音">
+                <span class="accent-tag">英</span>
+                <span id="cardUKPhone">/.../</span>
+                <span class="spk">🔊</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="cardTransBox" class="trans-box">
+            <div id="cardTrans" class="trans-list"></div>
+          </div>
+          <div id="cardTransHidden" class="trans-hidden hidden">
+            点击显示中文释义（快捷键 H）
+          </div>
+
+          <div class="swipe-hint">左右滑动卡片可切换单词 · 空格键重读</div>
+        </div>
+
+        <div class="card-controls">
+          <button id="btnPrevWord" class="nav-btn">← 上一个</button>
+          <button id="btnSpeakMain" class="speak-main-btn">
+            <span class="speak-wave" aria-hidden="true">🔊</span>
+            <span>朗读</span>
+          </button>
+          <button id="btnNextWord" class="nav-btn primary-outline">下一个 →</button>
+        </div>
+      </section>
+
+      <!-- MODE 2: Listen / Auto-play Mode -->
+      <section id="viewListen" class="mode-view hidden">
+        <div class="listen-card">
+          <div class="listen-header">
+            <span id="listenStatus" class="status-pill">已暂停</span>
+            <span id="listenCounter" class="card-badge">1 / 25</span>
+          </div>
+
+          <div class="listen-word-wrap">
+            <div id="listenWord" class="listen-word">cancel</div>
+            <div id="listenPhone" class="listen-phone">/'kænsl/</div>
+            <div id="listenTrans" class="listen-trans">取消，撤销；删去</div>
+          </div>
+
+          <div class="listen-controls-main">
+            <button id="btnListenShuffle" class="round-btn small" title="随机播放">🔀</button>
+            <button id="btnListenPrev" class="round-btn" title="上一个">⏮</button>
+            <button id="btnListenPlay" class="round-btn play-btn" title="开始/暂停自动连播">▶</button>
+            <button id="btnListenNext" class="round-btn" title="下一个">⏭</button>
+            <button id="btnListenStar" class="round-btn small" title="收藏生词">☆</button>
+          </div>
+
+          <div class="listen-options">
+            <div class="opt-row">
+              <label>语速</label>
+              <div class="seg-group" id="listenRateGroup">
+                <button data-rate="0.7">0.7x</button>
+                <button data-rate="0.85">0.85x</button>
+                <button data-rate="1" class="active">1.0x</button>
+                <button data-rate="1.25">1.25x</button>
+              </div>
+            </div>
+            <div class="opt-row">
+              <label>每词连读</label>
+              <div class="seg-group" id="listenRepeatGroup">
+                <button data-repeat="1" class="active">1次</button>
+                <button data-repeat="2">2次</button>
+                <button data-repeat="3">3次</button>
+              </div>
+            </div>
+            <div class="opt-row">
+              <label>切换间隔</label>
+              <div class="seg-group" id="listenIntervalGroup">
+                <button data-interval="700">0.7s</button>
+                <button data-interval="1200" class="active">1.2s</button>
+                <button data-interval="2000">2.0s</button>
+              </div>
+            </div>
+            <div class="opt-row">
+              <label for="chkSpeakChinese">同时朗读中文释义</label>
+              <input type="checkbox" id="chkSpeakChinese" class="toggle-switch" />
+            </div>
+          </div>
+
+          <div class="upcoming-box">
+            <div class="upcoming-title">接下来朗读</div>
+            <div id="upcomingList" class="upcoming-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MODE 3: Dictation / Spelling Mode -->
+      <section id="viewDictation" class="mode-view hidden">
+        <div class="dictation-card">
+          <div class="card-top-meta">
+            <span id="dictationIndex" class="card-badge">1 / 25</span>
+            <span id="dictationScore" class="score-badge">正确 0 · 错误 0</span>
+          </div>
+
+          <div class="dictation-prompt">
+            <button id="btnDictationSpeak" class="big-audio-btn" title="点击重听发音">
+              🔊 点击听发音
+            </button>
+            <div id="dictationPhone" class="dictation-phone"></div>
+            <div id="dictationTrans" class="dictation-trans"></div>
+          </div>
+
+          <div id="dictationHint" class="dictation-hint"></div>
+
+          <form id="dictationForm" class="dictation-form" autocomplete="off">
+            <input
+              id="dictationInput"
+              type="text"
+              class="dictation-input"
+              placeholder="听发音输入英文拼写，按回车提交..."
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+            />
+            <div class="dictation-actions">
+              <button type="button" id="btnDictationHint" class="secondary-btn">💡 提示</button>
+              <button type="button" id="btnDictationReveal" class="secondary-btn">👁️ 看答案</button>
+              <button type="submit" class="primary-btn">提交校验</button>
+            </div>
+          </form>
+
+          <div id="dictationFeedback" class="dictation-feedback hidden"></div>
+        </div>
+      </section>
+
+      <!-- MODE 4: Word List Mode -->
+      <section id="viewList" class="mode-view hidden">
+        <div class="list-toolbar">
+          <input id="listSearch" type="search" class="search-input" placeholder="搜索当前词库中的英文或中文释义..." />
+          <div class="list-filters" id="listFilters">
+            <button class="filter-pill active" data-filter="group">当前组</button>
+            <button class="filter-pill" data-filter="all">全部词</button>
+            <button class="filter-pill" data-filter="unmastered">未掌握</button>
+            <button class="filter-pill" data-filter="starred">已收藏</button>
+          </div>
+        </div>
+        <div id="wordListContainer" class="word-list"></div>
+        <div class="list-footer">
+          <button id="btnLoadMoreList" class="secondary-btn hidden">加载更多</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" aria-label="移动端导航">
+      <button class="mnav-btn active" data-mode="card">
+        <span class="mnav-icon">📖</span>
+        <span>跟读</span>
+      </button>
+      <button class="mnav-btn" data-mode="listen">
+        <span class="mnav-icon">🎧</span>
+        <span>磨耳朵</span>
+      </button>
+      <button class="mnav-btn" data-mode="dictation">
+        <span class="mnav-icon">✍️</span>
+        <span>听写</span>
+      </button>
+      <button class="mnav-btn" data-mode="list">
+        <span class="mnav-icon">📋</span>
+        <span>词表</span>
+      </button>
+      <button class="mnav-btn" id="btnMobileDicts">
+        <span class="mnav-icon">📚</span>
+        <span>词库</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: Full Dictionary Center (388+ GitHub Dicts) -->
+  <div id="modalDicts" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalDictsTitle">
+    <div class="modal-sheet modal-large">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalDictsTitle">全量词库中心</h2>
+          <p class="modal-sub">本地预置核心词库 + GitHub 388 个开源词库（加载后自动离线缓存）</p>
+        </div>
+        <button class="close-btn" data-close="modalDicts" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-search-bar">
+        <input id="dictSearchInput" type="search" class="search-input" placeholder="搜索词库，如：CET-4、六级、考研、雅思、托福、GRE、新概念..." />
+      </div>
+      <div id="dictCategoryTabs" class="category-tabs"></div>
+      <div id="dictGrid" class="dict-grid"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: Settings -->
+  <div id="modalSettings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalSettingsTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalSettingsTitle">朗读与学习设置</h2>
+        <button class="close-btn" data-close="modalSettings" aria-label="关闭">✕</button>
+      </div>
+      <div class="settings-body">
+        <div class="setting-item">
+          <label>默认发音口音</label>
+          <div class="seg-group" id="setAccentGroup">
+            <button data-accent="us">美式 US</button>
+            <button data-accent="uk">英式 UK</button>
+          </div>
+        </div>
+        <div class="setting-item">
+          <label>朗读语速：<strong id="setRateVal">1.0x</strong></label>
+          <input type="range" id="setRateRange" min="0.6" max="1.5" step="0.05" value="1.0" />
+        </div>
+        <div class="setting-item">
+          <label>每词默认连读次数</label>
+          <div class="seg-group" id="setRepeatGroup">
+            <button data-repeat="1">1次</button>
+            <button data-repeat="2">2次</button>
+            <button data-repeat="3">3次</button>
+          </div>
+        </div>
+        <div class="setting-item">
+          <label>每组单词数量</label>
+          <div class="seg-group" id="setGroupSizeGroup">
+            <button data-size="20">20词</button>
+            <button data-size="25">25词</button>
+            <button data-size="30">30词</button>
+            <button data-size="50">50词</button>
+          </div>
+        </div>
+        <div class="setting-item row">
+          <label for="setAutoSpeak">切换单词时自动朗读</label>
+          <input type="checkbox" id="setAutoSpeak" class="toggle-switch" />
+        </div>
+        <hr class="divider" />
+        <div class="setting-item">
+          <label>学习数据备份（生词本 / 错题本 / 进度）</label>
+          <div class="backup-btns">
+            <button id="btnExportData" class="secondary-btn">导出 JSON 备份</button>
+            <label class="secondary-btn file-btn">
+              导入 JSON 恢复
+              <input type="file" id="inputImportData" accept=".json" hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Install to Phone (PWA Guide) -->
+  <div id="modalInstall" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalInstallTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalInstallTitle">📱 安装到手机桌面（App 体验）</h2>
+        <button class="close-btn" data-close="modalInstall" aria-label="关闭">✕</button>
+      </div>
+      <div class="install-body">
+        <div id="nativeInstallBox" class="native-install-box hidden">
+          <p>当前浏览器支持一键安装为独立 App：</p>
+          <button id="btnTriggerPWAInstall" class="primary-btn full-width">⬇️ 一键安装 WordRead 到桌面</button>
+        </div>
+
+        <div class="install-step-card">
+          <h3>方法一：局域网 Wi-Fi 直接访问安装</h3>
+          <ol>
+            <li>手机与电脑连接同一个 Wi-Fi，运行电脑上的 <code>start.bat</code>。</li>
+            <li>在手机浏览器输入终端显示的局域网地址（如 <code>http://192.168.x.x:8080</code>）。</li>
+            <li><strong>iPhone (Safari)</strong>：点底部 <strong>分享按钮 ⬆️</strong> → 选择 <strong>添加到主屏幕</strong>。</li>
+            <li><strong>安卓 (Chrome / Edge / 夸克)</strong>：点右上角 <strong>菜单 ⋮</strong> → 选择 <strong>安装应用 / 添加到主屏幕</strong>。</li>
+          </ol>
+        </div>
+
+        <div class="install-step-card">
+          <h3>方法二：部署到 GitHub Pages（推荐 · 随时离线用）</h3>
+          <p>将本项目推送到 GitHub 仓库并开启 <strong>GitHub Pages</strong> 后，获得免费 <code>https://</code> 网址，手机打开即可激活完整 PWA 离线缓存，出门无网也能随时读四六级和已下载词库。</p>
+        </div>
+
+        <div class="install-url-box">
+          <span>当前访问地址：</span>
+          <code id="currentOriginText"></code>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
