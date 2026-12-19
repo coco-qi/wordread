@@ -32,6 +32,78 @@
         "local":  true
     },
     {
+        "id":  "hs_chinese",
+        "name":  "📜 高中语文必背古诗文",
+        "description":  "新高考必背名篇名句、主旨赏析与文言文化常识",
+        "category":  "语文",
+        "tags":  [
+                     "高中",
+                     "语文",
+                     "高考",
+                     "古诗文"
+                 ],
+        "file":  "HS_Chinese.json",
+        "url":  "/dicts/HS_Chinese.json",
+        "length":  20,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
+        "id":  "hs_politics",
+        "name":  "⚖️ 高中政治高考核心必背",
+        "description":  "统编版经济、政治、哲学大题模板、国际与法律逻辑",
+        "category":  "史地政生",
+        "tags":  [
+                     "高中",
+                     "政治",
+                     "思政",
+                     "高考"
+                 ],
+        "file":  "HS_Politics.json",
+        "url":  "/dicts/HS_Politics.json",
+        "length":  17,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
+        "id":  "hs_history",
+        "name":  "🏛️ 高中历史中外纲要考点",
+        "description":  "古代政治/赋税/选官/儒学主线 + 世界近现代史高频考点",
+        "category":  "史地政生",
+        "tags":  [
+                     "高中",
+                     "历史",
+                     "高考",
+                     "纲要"
+                 ],
+        "file":  "HS_History.json",
+        "url":  "/dicts/HS_History.json",
+        "length":  16,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
+        "id":  "hs_geography",
+        "name":  "🌍 高中地理自然与人文模板",
+        "description":  "地球运动、大气洋流、内外力地貌与农业/工业/交通区位模板",
+        "category":  "史地政生",
+        "tags":  [
+                     "高中",
+                     "地理",
+                     "高考",
+                     "区位"
+                 ],
+        "file":  "HS_Geography.json",
+        "url":  "/dicts/HS_Geography.json",
+        "length":  15,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
         "id":  "cn_poetry",
         "name":  "📜 中小学必背古诗词",
         "description":  "唐诗宋词经典名篇、主旨与赏析（支持中文朗读）",

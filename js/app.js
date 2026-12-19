@@ -1057,7 +1057,7 @@ function openDictModal() {
 }
 
 function renderDictModal() {
-  const categories = ['推荐', '全科同步', '语文', '数理化', '史地政生', '小学英语', '初中英语', '中国考试', '国际考试', '我的词本', '离线可用', '全部'];
+  const categories = ['推荐', '高中全科', '全科同步', '语文', '数理化', '史地政生', '小学英语', '初中英语', '中国考试', '国际考试', '我的词本', '离线可用', '全部'];
   const tabsEl = $('dictCategoryTabs');
   tabsEl.innerHTML = '';
   categories.forEach((cat) => {
@@ -1078,10 +1078,14 @@ function renderDictModal() {
     dictManager.getById('__mistakes__'),
   ];
   const recommendedIds = new Set([
+    'hs_chinese', 'hs_politics', 'hs_history', 'hs_geography',
     'cn_poetry', 'cn_idioms', 'subj_math', 'subj_physics', 'subj_chemistry', 'subj_history', 'subj_geography', 'subj_bio_politics',
     'xiaoxue_all', 'chuzhong_all', 'zhongkaohexin',
     'cet4', 'cet6', 'kaoyan', 'ielts', 'toefl', 'gre', 'gaokao3500',
   ]);
+  const isHighSchool = (d) =>
+    ['hs_chinese', 'hs_politics', 'hs_history', 'hs_geography'].includes(d.id) ||
+    /高中|高考|GaoKao|GaoZhong/i.test(`${d.name} ${d.description} ${d.file}`);
   const isElementary = (d) =>
     d.category === '小学英语' ||
     /小学|一年级|二年级|三年级|四年级|五年级|六年级|PEPXiaoXue|PEP_SL|Cambridge_JOIN_IN|raz-/i.test(`${d.name} ${d.description} ${d.file}`);
@@ -1107,6 +1111,8 @@ function renderDictModal() {
       ...virtuals,
       ...dictManager.catalog.filter((d) => recommendedIds.has(d.id)),
     ];
+  } else if (state.dictCategory === '高中全科') {
+    items = dictManager.catalog.filter(isHighSchool);
   } else if (state.dictCategory === '全科同步') {
     items = dictManager.catalog.filter((d) => ['语文', '数理化', '史地政生'].includes(d.category));
   } else if (state.dictCategory === '小学英语') {
