@@ -1,7 +1,7 @@
 {
-  "name": "WordRead 随身读单词",
-  "short_name": "WordRead",
-  "description": "包含四六级、考研、雅思、托福、GRE 及 388 个 GitHub 开源词库的随身读单词软件，支持英美双音、磨耳朵连播与离线使用。",
+  "name": "学习宝 · 全科随身学习",
+  "short_name": "学习宝",
+  "description": "包含小学/初中/高中全科知识、四六级/考研/雅思/托福词库、AI口语实时纠错、高中英语阅读与课外名著导读的随身学习宝。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

@@ -6,7 +6,5 @@
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <text x="195" y="340" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="900" font-size="250" fill="#ffffff">W</text>
-  <path d="M352 190 C382 220, 382 292, 352 322" fill="none" stroke="#c7d2fe" stroke-width="24" stroke-linecap="round"/>
-  <path d="M394 148 C446 200, 446 312, 394 364" fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round"/>
+  <text x="256" y="346" text-anchor="middle" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-weight="900" font-size="265" fill="#ffffff">学</text>
 </svg>

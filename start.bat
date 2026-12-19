@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
-title WordRead 随身读单词 - 本地服务
+title 学习宝 - 本地服务
 cd /d "%~dp0"
 
 set PORT=8080
 echo ====================================================
-echo   WordRead 随身读单词 正在启动...
+echo   学习宝 正在启动...
 echo ====================================================
 echo.
 echo   电脑访问：http://127.0.0.1:%PORT%  或  http://localhost:%PORT%
