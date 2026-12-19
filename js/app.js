@@ -133,17 +133,25 @@ function updateProgressBar() {
   $('groupProgressFill').style.width = `${pct.toFixed(1)}%`;
 }
 
+function isChineseSubject() {
+  const meta = dictManager.getById(state.currentDictId);
+  return meta?.language === 'zh';
+}
+
 function speakCurrentWord(overrideAccent = null, countStat = true) {
   const w = getCurrentWord();
   if (!w) return;
   const accent = overrideAccent || state.settings.accent;
+  const isZh = isChineseSubject();
   if (countStat) {
     Storage.recordRead();
     updateStatsUI();
   }
   const titleEl = $('cardWord');
   const waveEl = $('cardWave');
-  speech.speakWord(w.name, {
+  const speakText = isZh ? `${w.name}。${w.trans[0] || ''}` : w.name;
+  speech.speakWord(speakText, {
+    lang: isZh ? 'zh' : 'en',
     accent,
     rate: state.settings.rate,
     repeat: overrideAccent ? 1 : state.settings.repeatCount,
@@ -231,10 +239,21 @@ function renderCardMode() {
   $('examplesPanel').innerHTML = '';
   $('btnToggleExamples').textContent = '📖 权威例句与同义词 ▾';
 
+  const isZh = isChineseSubject();
   $('cardIndex').textContent = `${state.wordIndex + 1} / ${grp.length}`;
   $('cardWord').textContent = w.name;
-  $('cardUSPhone').textContent = w.usphone ? `/${w.usphone}/` : '美音';
-  $('cardUKPhone').textContent = w.ukphone ? `/${w.ukphone}/` : '英音';
+  if (isZh) {
+    $('btnSpeakUS').querySelector('.accent-tag').textContent = '考点';
+    $('cardUSPhone').textContent = w.usphone || '学科记忆卡';
+    $('btnSpeakUK').classList.add('hidden');
+    document.querySelector('.examples-wrap')?.classList.add('hidden');
+  } else {
+    $('btnSpeakUS').querySelector('.accent-tag').textContent = '美';
+    $('cardUSPhone').textContent = w.usphone ? `/${w.usphone}/` : '美音';
+    $('cardUKPhone').textContent = w.ukphone ? `/${w.ukphone}/` : '英音';
+    $('btnSpeakUK').classList.remove('hidden');
+    document.querySelector('.examples-wrap')?.classList.remove('hidden');
+  }
 
   const transEl = $('cardTrans');
   transEl.innerHTML = '';
@@ -369,7 +388,13 @@ function renderListMode() {
     const speakIt = () => {
       Storage.recordRead();
       updateStatsUI();
-      speech.speakWord(w.name, { accent: state.settings.accent, rate: state.settings.rate, repeat: 1 });
+      const isZh = isChineseSubject();
+      speech.speakWord(isZh ? `${w.name}。${w.trans[0] || ''}` : w.name, {
+        lang: isZh ? 'zh' : 'en',
+        accent: state.settings.accent,
+        rate: state.settings.rate,
+        repeat: 1,
+      });
     };
 
     row.querySelector('.word-row-main').addEventListener('click', speakIt);
@@ -917,14 +942,16 @@ async function startAutoPlay() {
     Storage.recordRead();
     updateStatsUI();
 
-    const ok = await speech.speakWord(w.name, {
+    const isZh = isChineseSubject();
+    const ok = await speech.speakWord(isZh ? `${w.name}。${w.trans[0] || ''}` : w.name, {
+      lang: isZh ? 'zh' : 'en',
       accent: state.settings.accent,
       rate: state.settings.rate,
       repeat: state.settings.repeatCount,
     });
     if (!ok || !state.isAutoPlaying || token !== state.autoPlayToken) break;
 
-    if (state.settings.speakChinese && w.trans.length > 0) {
+    if (!isZh && state.settings.speakChinese && w.trans.length > 0) {
       await speech.speakChinese(w.trans[0], state.settings.rate);
       if (!state.isAutoPlaying || token !== state.autoPlayToken) break;
     }
@@ -1030,7 +1057,7 @@ function openDictModal() {
 }
 
 function renderDictModal() {
-  const categories = ['推荐', '小学英语', '初中英语', '中国考试', '国际考试', '我的词本', '离线可用', '青少年英语', '代码练习', '全部'];
+  const categories = ['推荐', '全科同步', '语文', '数理化', '史地政生', '小学英语', '初中英语', '中国考试', '国际考试', '我的词本', '离线可用', '全部'];
   const tabsEl = $('dictCategoryTabs');
   tabsEl.innerHTML = '';
   categories.forEach((cat) => {
@@ -1051,9 +1078,9 @@ function renderDictModal() {
     dictManager.getById('__mistakes__'),
   ];
   const recommendedIds = new Set([
+    'cn_poetry', 'cn_idioms', 'subj_math', 'subj_physics', 'subj_chemistry', 'subj_history', 'subj_geography', 'subj_bio_politics',
     'xiaoxue_all', 'chuzhong_all', 'zhongkaohexin',
     'cet4', 'cet6', 'kaoyan', 'ielts', 'toefl', 'gre', 'gaokao3500',
-    'bec_2', 'tem4', 'tem8', 'nce1', 'nce2', 'nce3', 'nce4',
   ]);
   const isElementary = (d) =>
     d.category === '小学英语' ||
@@ -1080,6 +1107,8 @@ function renderDictModal() {
       ...virtuals,
       ...dictManager.catalog.filter((d) => recommendedIds.has(d.id)),
     ];
+  } else if (state.dictCategory === '全科同步') {
+    items = dictManager.catalog.filter((d) => ['语文', '数理化', '史地政生'].includes(d.category));
   } else if (state.dictCategory === '小学英语') {
     items = dictManager.catalog.filter(isElementary);
   } else if (state.dictCategory === '初中英语') {

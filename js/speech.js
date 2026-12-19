@@ -104,22 +104,26 @@ export class SpeechEngine {
     });
   }
 
-  async speakWord(word, { accent = 'us', rate = 1.0, repeat = 1, onStateChange = null } = {}) {
+  async speakWord(word, { lang = 'en', accent = 'us', rate = 1.0, repeat = 1, onStateChange = null } = {}) {
     if (!word) return false;
     this.stop();
     const sid = this.sessionId;
     this.speaking = true;
     onStateChange?.(true);
 
-    const lang = accent === 'uk' ? 'en-GB' : 'en-US';
+    const ttsLang = lang === 'zh' ? 'zh-CN' : accent === 'uk' ? 'en-GB' : 'en-US';
     const times = Math.max(1, Math.min(3, Number(repeat) || 1));
 
     for (let i = 0; i < times; i++) {
       if (sid !== this.sessionId) break;
-      const res = await this._playAudioOnce(word, accent, rate, sid);
-      if (res === 'cancelled') break;
-      if (res === 'fallback') {
-        await this._speakTTS(word, lang, rate, sid);
+      if (lang === 'zh') {
+        await this._speakTTS(word, 'zh-CN', rate, sid);
+      } else {
+        const res = await this._playAudioOnce(word, accent, rate, sid);
+        if (res === 'cancelled') break;
+        if (res === 'fallback') {
+          await this._speakTTS(word, ttsLang, rate, sid);
+        }
       }
       if (i < times - 1 && sid === this.sessionId) {
         const ok = await this._wait(360, sid);

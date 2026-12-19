@@ -32,6 +32,142 @@
         "local":  true
     },
     {
+        "id":  "cn_poetry",
+        "name":  "📜 中小学必背古诗词",
+        "description":  "唐诗宋词经典名篇、主旨与赏析（支持中文朗读）",
+        "category":  "语文",
+        "tags":  [
+                     "语文",
+                     "古诗词",
+                     "中小学"
+                 ],
+        "file":  "CN_Poetry.json",
+        "url":  "/dicts/CN_Poetry.json",
+        "length":  35,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
+        "id":  "cn_idioms",
+        "name":  "📜 高频成语与文言实词",
+        "description":  "中考易错成语辨析、古今异义与一词多义",
+        "category":  "语文",
+        "tags":  [
+                     "语文",
+                     "成语",
+                     "文言文"
+                 ],
+        "file":  "CN_Idioms_Wenyan.json",
+        "url":  "/dicts/CN_Idioms_Wenyan.json",
+        "length":  35,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
+        "id":  "subj_math",
+        "name":  "📐 中小学数学核心公式",
+        "description":  "平面/立体几何、代数公式、函数、勾股与三角函数",
+        "category":  "数理化",
+        "tags":  [
+                     "数学",
+                     "公式",
+                     "中小学"
+                 ],
+        "file":  "Subj_Math.json",
+        "url":  "/dicts/Subj_Math.json",
+        "length":  20,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
+        "id":  "subj_physics",
+        "name":  "⚡ 初高中物理定律与公式",
+        "description":  "力学、压强浮力、光学、电学欧姆/焦耳定律必背",
+        "category":  "数理化",
+        "tags":  [
+                     "物理",
+                     "公式",
+                     "中考"
+                 ],
+        "file":  "Subj_Physics.json",
+        "url":  "/dicts/Subj_Physics.json",
+        "length":  18,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
+        "id":  "subj_chemistry",
+        "name":  "🧪 化学元素与必背方程式",
+        "description":  "前20号元素、化合价口诀、酸碱盐与中考核心方程式",
+        "category":  "数理化",
+        "tags":  [
+                     "化学",
+                     "方程式",
+                     "中考"
+                 ],
+        "file":  "Subj_Chemistry.json",
+        "url":  "/dicts/Subj_Chemistry.json",
+        "length":  18,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
+        "id":  "subj_history",
+        "name":  "🏛️ 中外历史大事件时间线",
+        "description":  "先秦至改革开放 + 世界近代史高频必考里程碑",
+        "category":  "史地政生",
+        "tags":  [
+                     "历史",
+                     "时间线",
+                     "中考"
+                 ],
+        "file":  "Subj_History.json",
+        "url":  "/dicts/Subj_History.json",
+        "length":  34,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
+        "id":  "subj_geography",
+        "name":  "🌍 中小学地理核心考点",
+        "description":  "地球运动、大洲气候、秦岭淮河与四大地理区域",
+        "category":  "史地政生",
+        "tags":  [
+                     "地理",
+                     "考点",
+                     "中考"
+                 ],
+        "file":  "Subj_Geography.json",
+        "url":  "/dicts/Subj_Geography.json",
+        "length":  18,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
+        "id":  "subj_bio_politics",
+        "name":  "🧬 生物与道法高频必背",
+        "description":  "细胞/光合呼吸/遗传 + 宪法/基本制度/核心价值观",
+        "category":  "史地政生",
+        "tags":  [
+                     "生物",
+                     "道法",
+                     "政治"
+                 ],
+        "file":  "Subj_Bio_Politics.json",
+        "url":  "/dicts/Subj_Bio_Politics.json",
+        "length":  18,
+        "language":  "zh",
+        "languageCategory":  "zh",
+        "local":  true
+    },
+    {
         "id":  "cet4",
         "name":  "CET-4",
         "description":  "大学英语四级词库",
