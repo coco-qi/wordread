@@ -7,12 +7,16 @@ import { HS_ENGLISH_READINGS, EXTRACURRICULAR_BOOKS } from './readingData.js';
 import { generateStemProblem, solveQuadraticCalc, solveOhmCalc } from './stemLab.js';
 import {
   BUILTIN_FULL_BOOKS,
+  GITHUB_CLOUD_BOOKS,
   getImportedBooks,
   saveImportedBook,
   deleteImportedBook,
   getBookProgress,
   saveBookProgress,
   parseTxtFileToBook,
+  downloadCloudBook,
+  getReaderPrefs,
+  saveReaderPrefs,
 } from './bookStore.js';
 
 const dictManager = new DictManager();
@@ -62,7 +66,7 @@ const state = {
   activeBookId: null,
   activeFullBookId: null,
   fullBookChapterIdx: 0,
-  fullBookFontSize: 17,
+  readerPrefs: getReaderPrefs(),
   fullBookShowZh: true,
   importedBooks: [],
   readingShowZh: false,
@@ -898,16 +902,62 @@ function renderReadingView() {
   }
 }
 
+function buildReaderComfortBar(onChanged) {
+  const p = state.readerPrefs;
+  const bar = document.createElement('div');
+  bar.className = 'reader-comfort-bar';
+  bar.innerHTML = `
+    <div class="comfort-group" title="护眼纸张背景">
+      <span style="font-weight:700;">护眼</span>
+      <button type="button" class="paper-swatch sw-default ${p.theme === 'default' ? 'active' : ''}" data-rt="default" title="默认白"></button>
+      <button type="button" class="paper-swatch sw-parchment ${p.theme === 'parchment' ? 'active' : ''}" data-rt="parchment" title="羊皮护眼"></button>
+      <button type="button" class="paper-swatch sw-eyecare ${p.theme === 'eyecare' ? 'active' : ''}" data-rt="eyecare" title="豆沙护眼绿"></button>
+      <button type="button" class="paper-swatch sw-night ${p.theme === 'night' ? 'active' : ''}" data-rt="night" title="夜间墨黑"></button>
+    </div>
+    <div class="comfort-group">
+      <button type="button" class="chip-btn" data-rf="dec">A-</button>
+      <span style="min-width:34px;text-align:center;font-weight:700;">${p.fontSize}px</span>
+      <button type="button" class="chip-btn" data-rf="inc">A+</button>
+    </div>
+    <div class="comfort-group">
+      <button type="button" class="chip-btn ${p.fontFamily === 'serif' ? 'active' : ''}" data-ff="serif">宋体</button>
+      <button type="button" class="chip-btn ${p.fontFamily === 'kai' ? 'active' : ''}" data-ff="kai">楷体</button>
+      <button type="button" class="chip-btn ${p.fontFamily === 'sans' ? 'active' : ''}" data-ff="sans">黑体</button>
+    </div>
+    <div class="comfort-group">
+      <button type="button" class="chip-btn ${p.lineHeight === 1.65 ? 'active' : ''}" data-lh="1.65">紧凑</button>
+      <button type="button" class="chip-btn ${p.lineHeight === 1.95 ? 'active' : ''}" data-lh="1.95">舒适</button>
+      <button type="button" class="chip-btn ${p.lineHeight === 2.25 ? 'active' : ''}" data-lh="2.25">宽松</button>
+    </div>
+  `;
+
+  bar.addEventListener('click', (e) => {
+    const rt = e.target.dataset.rt;
+    const rf = e.target.dataset.rf;
+    const ff = e.target.dataset.ff;
+    const lh = e.target.dataset.lh;
+    if (rt) state.readerPrefs = saveReaderPrefs({ theme: rt });
+    else if (rf === 'dec') state.readerPrefs = saveReaderPrefs({ fontSize: Math.max(14, state.readerPrefs.fontSize - 1) });
+    else if (rf === 'inc') state.readerPrefs = saveReaderPrefs({ fontSize: Math.min(28, state.readerPrefs.fontSize + 1) });
+    else if (ff) state.readerPrefs = saveReaderPrefs({ fontFamily: ff });
+    else if (lh) state.readerPrefs = saveReaderPrefs({ lineHeight: Number(lh) });
+    else return;
+    onChanged();
+  });
+  return bar;
+}
+
 async function renderFullBooksShelf(box) {
   state.importedBooks = await getImportedBooks();
-  const allBooks = [...state.importedBooks, ...BUILTIN_FULL_BOOKS];
+  const downloadedIds = new Set(state.importedBooks.map((b) => b.id));
+  const myBooks = [...state.importedBooks, ...BUILTIN_FULL_BOOKS];
 
   const importBar = document.createElement('div');
   importBar.className = 'fullbook-import-bar';
   importBar.innerHTML = `
     <div>
-      <strong>📂 导入任意整本课外书（TXT / MD）</strong>
-      <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">支持《红楼梦》《平凡的世界》《三体》等整本 TXT，自动识别章节、永久保存在本机并支持全本有声听书</div>
+      <strong>📂 导入本地 TXT / MD 整本课外书</strong>
+      <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">自动识别编码与章节、永久保存在本机，支持护眼模式与全本听书</div>
     </div>
     <label class="primary-btn file-btn">
       + 导入 TXT 电子书
@@ -930,9 +980,15 @@ async function renderFullBooksShelf(box) {
   });
   box.appendChild(importBar);
 
+  // Section 1: Offline Bookshelf
+  const myTitle = document.createElement('div');
+  myTitle.className = 'cloud-books-title';
+  myTitle.innerHTML = `<span>📚 我的离线书架（${myBooks.length} 本）</span><span style="font-size:0.76rem;color:var(--text-muted);font-weight:500;">点击直接翻章阅读</span>`;
+  box.appendChild(myTitle);
+
   const shelf = document.createElement('div');
   shelf.className = 'reading-shelf';
-  allBooks.forEach((bk) => {
+  myBooks.forEach((bk) => {
     const savedCh = getBookProgress(bk.id);
     const card = document.createElement('div');
     card.className = 'book-shelf-card';
@@ -969,6 +1025,63 @@ async function renderFullBooksShelf(box) {
     shelf.appendChild(card);
   });
   box.appendChild(shelf);
+
+  // Section 2: GitHub Open-Source Full-Text Cloud Library (12 Classics)
+  const cloudTitle = document.createElement('div');
+  cloudTitle.className = 'cloud-books-title';
+  cloudTitle.innerHTML = `<span>☁️ GitHub 开源名著云书库（12 部完整全本）</span><span style="font-size:0.76rem;color:var(--text-muted);font-weight:500;">点击一键下载整本，永久离线读</span>`;
+  box.appendChild(cloudTitle);
+
+  const cloudShelf = document.createElement('div');
+  cloudShelf.className = 'reading-shelf';
+  GITHUB_CLOUD_BOOKS.forEach((meta) => {
+    const isSaved = downloadedIds.has(meta.id);
+    const card = document.createElement('div');
+    card.className = 'book-shelf-card';
+    card.style.cursor = 'pointer';
+    card.innerHTML = `
+      <div class="book-cover-row">
+        <div class="book-emoji">${meta.coverEmoji}</div>
+        <div style="min-width:0;flex:1;">
+          <div class="dict-card-top">
+            <span class="article-title">${escapeHtml(meta.title)}</span>
+            <span class="dict-badge ${isSaved ? 'offline' : 'cloud'}">${isSaved ? '✓ 已在书架' : '⬇️ 点此下载'}</span>
+          </div>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">${escapeHtml(meta.author)}</div>
+        </div>
+      </div>
+      <div class="article-title-zh">${escapeHtml(meta.tagline)}</div>
+      <div class="dict-card-tags">
+        <span class="dict-mini-tag">${escapeHtml(meta.stageLabel)}</span>
+        <span class="dict-mini-tag">GitHub 开源全本</span>
+      </div>
+    `;
+    card.addEventListener('click', async () => {
+      if (isSaved) {
+        state.activeFullBookId = meta.id;
+        state.fullBookChapterIdx = getBookProgress(meta.id);
+        renderReadingView();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      setLoading(true, `正在从 GitHub 下载整本 ${meta.title}...`);
+      try {
+        const downloaded = await downloadCloudBook(meta, (msg) => setLoading(true, msg));
+        state.importedBooks = await getImportedBooks();
+        setLoading(false);
+        showToast(`下载完成！${downloaded.title} 共 ${downloaded.chapters.length} 章，已永久存入离线书架`, 3200);
+        state.activeFullBookId = downloaded.id;
+        state.fullBookChapterIdx = 0;
+        renderReadingView();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        setLoading(false);
+        showToast(err.message || '下载失败，请稍后重试', 3600);
+      }
+    });
+    cloudShelf.appendChild(card);
+  });
+  box.appendChild(cloudShelf);
 }
 
 function renderFullBookReader(box, bookId) {
@@ -984,32 +1097,35 @@ function renderFullBookReader(box, bookId) {
   const chapter = bk.chapters[chIdx];
   saveBookProgress(bk.id, chIdx);
   const hasZh = chapter.paragraphs.some((p) => Boolean(p.zh));
+  const rp = state.readerPrefs;
 
   const reader = document.createElement('div');
   reader.className = 'reader-card';
+  reader.setAttribute('data-rtheme', rp.theme);
   reader.innerHTML = `
     <div class="reader-topbar">
       <button class="secondary-btn" id="btnBackFullBooks">← 返回书架</button>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
         <button class="chip-btn active" id="btnSpeakFullCh">🔊 听本章</button>
         <button class="chip-btn" id="btnStopFullCh">⏹</button>
-        <button class="chip-btn" id="btnFontDec">A-</button>
-        <button class="chip-btn" id="btnFontInc">A+</button>
         ${hasZh ? `<button class="chip-btn" id="btnToggleFullZh">${state.fullBookShowZh ? '🙈 隐译文' : '👁️ 看译文'}</button>` : ''}
       </div>
     </div>
+    <div id="fullBookComfortSlot"></div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
       <h2 style="margin:0;font-size:1.22rem;">${escapeHtml(bk.title)}</h2>
       <select id="fullBookChSelect" class="group-select" style="max-width:260px;"></select>
     </div>
     <h3 style="margin:0;font-size:1.05rem;color:var(--primary);">${escapeHtml(chapter.title)}</h3>
-    <div id="fullBookBody" class="fullbook-reader-body" style="font-size:${state.fullBookFontSize}px;"></div>
+    <div id="fullBookBody" class="fullbook-reader-body reader-font-${rp.fontFamily}" style="font-size:${rp.fontSize}px;line-height:${rp.lineHeight};"></div>
     <div class="chapter-nav-bar">
       <button class="secondary-btn" id="btnPrevCh" ${chIdx <= 0 ? 'disabled' : ''}>← 上一章</button>
       <span class="card-badge">${chIdx + 1} / ${bk.chapters.length}</span>
       <button class="primary-btn" id="btnNextCh" ${chIdx >= bk.chapters.length - 1 ? 'disabled' : ''}>下一章 →</button>
     </div>
   `;
+
+  reader.querySelector('#fullBookComfortSlot').appendChild(buildReaderComfortBar(() => renderReadingView()));
 
   const sel = reader.querySelector('#fullBookChSelect');
   bk.chapters.forEach((c, idx) => {
@@ -1029,7 +1145,8 @@ function renderFullBookReader(box, bookId) {
   const bodyEl = reader.querySelector('#fullBookBody');
   chapter.paragraphs.forEach((p) => {
     const pWrap = document.createElement('div');
-    pWrap.className = 'fullbook-para';
+    pWrap.className = `fullbook-para reader-font-${rp.fontFamily}`;
+    pWrap.style.lineHeight = String(rp.lineHeight);
     pWrap.innerHTML = `
       <div>${escapeHtml(p.text)}</div>
       ${state.fullBookShowZh && p.zh ? `<div class="fullbook-para-zh">${escapeHtml(p.zh)}</div>` : ''}
@@ -1049,14 +1166,6 @@ function renderFullBookReader(box, bookId) {
     speech.speakWord(narration, { lang: 'zh', rate: state.settings.rate, poetic: true });
   });
   reader.querySelector('#btnStopFullCh').addEventListener('click', () => speech.stop());
-  reader.querySelector('#btnFontDec').addEventListener('click', () => {
-    state.fullBookFontSize = Math.max(14, state.fullBookFontSize - 2);
-    renderReadingView();
-  });
-  reader.querySelector('#btnFontInc').addEventListener('click', () => {
-    state.fullBookFontSize = Math.min(26, state.fullBookFontSize + 2);
-    renderReadingView();
-  });
   reader.querySelector('#btnToggleFullZh')?.addEventListener('click', () => {
     state.fullBookShowZh = !state.fullBookShowZh;
     renderReadingView();
@@ -1230,8 +1339,10 @@ function renderEnglishArticleReader(box, articleId) {
     return;
   }
 
+  const rp = state.readerPrefs;
   const reader = document.createElement('div');
   reader.className = 'reader-card';
+  reader.setAttribute('data-rtheme', rp.theme);
   reader.innerHTML = `
     <div class="reader-topbar">
       <button class="secondary-btn" id="btnBackArticles">← 返回文章列表</button>
@@ -1241,6 +1352,7 @@ function renderEnglishArticleReader(box, articleId) {
         <button class="chip-btn" id="btnToggleArtZh">${state.readingShowZh ? '🙈 隐藏译文' : '👁️ 显示中文译文'}</button>
       </div>
     </div>
+    <div id="artComfortSlot"></div>
     <div>
       <div class="dict-card-tags" style="margin-bottom:6px;">
         <span class="dict-badge offline">${escapeHtml(art.level)}</span>
@@ -1292,11 +1404,15 @@ function renderEnglishArticleReader(box, articleId) {
     vBox.appendChild(btn);
   });
 
+  reader.querySelector('#artComfortSlot').appendChild(buildReaderComfortBar(() => renderReadingView()));
+
   // Paragraphs (tap paragraph to read aloud)
   const pBox = reader.querySelector('#artParas');
   art.paragraphs.forEach((p, idx) => {
     const div = document.createElement('div');
-    div.className = 'article-para';
+    div.className = `article-para reader-font-${rp.fontFamily}`;
+    div.style.fontSize = `${rp.fontSize}px`;
+    div.style.lineHeight = String(rp.lineHeight);
     div.innerHTML = `
       <div class="article-para-en" title="点击朗读本段"><strong style="color:var(--primary);margin-right:6px;">P${idx + 1}</strong>${escapeHtml(p.en)} <span style="font-size:0.8rem;opacity:0.65;">🔊</span></div>
       ${state.readingShowZh ? `<div class="article-para-zh">${escapeHtml(p.zh)}</div>` : ''}

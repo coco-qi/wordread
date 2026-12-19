@@ -2419,6 +2419,115 @@ button {
   border-top: 1px solid var(--border);
 }
 
+/* Reader Eye-Care Paper Themes & Comfort Bar */
+.reader-comfort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(128, 128, 128, 0.08);
+  font-size: 0.8rem;
+}
+
+.comfort-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.paper-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+
+.paper-swatch.active {
+  border-color: var(--primary);
+  transform: scale(1.14);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+.paper-swatch.sw-default { background: #ffffff; }
+.paper-swatch.sw-parchment { background: #f6eedc; }
+.paper-swatch.sw-eyecare { background: #cce8cf; }
+.paper-swatch.sw-night { background: #141821; }
+
+.reader-card[data-rtheme="parchment"] {
+  background: #f6eedc;
+  color: #2f2419;
+  border-color: #e3d5b8;
+}
+
+.reader-card[data-rtheme="parchment"] .article-para,
+.reader-card[data-rtheme="parchment"] .fullbook-para-zh,
+.reader-card[data-rtheme="parchment"] .book-section-box {
+  background: #efe4cc;
+  color: #2f2419;
+}
+
+.reader-card[data-rtheme="eyecare"] {
+  background: #d5ebd8;
+  color: #162b1c;
+  border-color: #b4d8b9;
+}
+
+.reader-card[data-rtheme="eyecare"] .article-para,
+.reader-card[data-rtheme="eyecare"] .fullbook-para-zh,
+.reader-card[data-rtheme="eyecare"] .book-section-box {
+  background: #c5e2c9;
+  color: #162b1c;
+}
+
+.reader-card[data-rtheme="night"] {
+  background: #141821;
+  color: #d6dce8;
+  border-color: #252d3f;
+}
+
+.reader-card[data-rtheme="night"] .article-para,
+.reader-card[data-rtheme="night"] .fullbook-para-zh,
+.reader-card[data-rtheme="night"] .book-section-box,
+.reader-card[data-rtheme="night"] .reading-q-card {
+  background: #1c2230;
+  color: #cfd6e4;
+  border-color: #2a3347;
+}
+
+.reader-card[data-rtheme="night"] .reading-q-opt {
+  background: #141821;
+  color: #d6dce8;
+  border-color: #2a3347;
+}
+
+.reader-font-serif {
+  font-family: "LXGW WenKai", "Songti SC", "STSong", "SimSun", Georgia, serif !important;
+}
+
+.reader-font-kai {
+  font-family: "Kaiti SC", "STKaiti", "KaiTi", "LXGW WenKai", serif !important;
+}
+
+.reader-font-sans {
+  font-family: "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif !important;
+}
+
+.cloud-books-title {
+  margin: 18px 0 8px;
+  font-size: 0.96rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 /* Responsive Mobile Styles */
 @media (max-width: 720px) {
   .mobile-bottom-nav {

@@ -4,6 +4,166 @@ const BOOK_DB_NAME = 'XueXiBaoBooksDB';
 const BOOK_DB_VER = 1;
 const BOOK_STORE = 'books';
 const PROGRESS_KEY = 'xxb_book_progress_v1';
+const READER_PREFS_KEY = 'xxb_reader_prefs_v1';
+
+export const DEFAULT_READER_PREFS = {
+  theme: 'parchment', // 'default' | 'parchment' | 'eyecare' | 'night'
+  fontSize: 18,       // 14 ~ 28
+  fontFamily: 'serif', // 'serif' | 'sans' | 'kai'
+  lineHeight: 1.95,   // 1.65 | 1.95 | 2.25
+};
+
+export function getReaderPrefs() {
+  try {
+    return { ...DEFAULT_READER_PREFS, ...JSON.parse(localStorage.getItem(READER_PREFS_KEY) || '{}') };
+  } catch {
+    return { ...DEFAULT_READER_PREFS };
+  }
+}
+
+export function saveReaderPrefs(patch) {
+  const next = { ...getReaderPrefs(), ...patch };
+  try {
+    localStorage.setItem(READER_PREFS_KEY, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+// Curated GitHub Open-Source Full-Text Classic Books (1-tap download -> IndexedDB offline bookshelf)
+export const GITHUB_CLOUD_BOOKS = [
+  {
+    id: 'gh_hongloumeng',
+    title: '《红楼梦》（完整120回）',
+    author: '清 · 曹雪芹 / 高鹗',
+    stageLabel: '高中必读 · 四大名著',
+    coverEmoji: '🏮',
+    tagline: '精校完整全本 TXT（约2.5MB），自动拆分120回章回目录',
+    format: 'txt',
+    repo: 'weiyinfu/SiDaMingZhu',
+    path: 'src/红楼梦.txt',
+  },
+  {
+    id: 'gh_xiyouji',
+    title: '《西游记》（完整100回）',
+    author: '明 · 吴承恩',
+    stageLabel: '小学/初中必读 · 四大名著',
+    coverEmoji: '🐒',
+    tagline: '精校完整全本 TXT（约2.1MB），自动拆分100回目录',
+    format: 'txt',
+    repo: 'weiyinfu/SiDaMingZhu',
+    path: 'src/西游记.txt',
+  },
+  {
+    id: 'gh_shuihu',
+    title: '《水浒全传》（完整120回）',
+    author: '元末明初 · 施耐庵',
+    stageLabel: '初中必读 · 四大名著',
+    coverEmoji: '⚔️',
+    tagline: '精校完整全本 TXT（约2.6MB），自动拆分章回目录',
+    format: 'txt',
+    repo: 'weiyinfu/SiDaMingZhu',
+    path: 'src/水浒全传.txt',
+  },
+  {
+    id: 'gh_sanguo',
+    title: '《三国演义》（完整120回）',
+    author: '元末明初 · 罗贯中',
+    stageLabel: '初中/高中必读 · 四大名著',
+    coverEmoji: '🛡️',
+    tagline: '精校完整全本 TXT（约1.7MB），自动拆分120回目录',
+    format: 'txt',
+    repo: 'weiyinfu/SiDaMingZhu',
+    path: 'src/三国演义.txt',
+  },
+  {
+    id: 'gh_lunyu',
+    title: '《论语》（完整20篇）',
+    author: '春秋 · 孔子及其弟子',
+    stageLabel: '中小学/高中必读国学',
+    coverEmoji: '📜',
+    tagline: 'chinese-poetry 开源完整全本 JSON，含学而篇至尧曰篇全部20篇',
+    format: 'poetry_json',
+    repo: 'chinese-poetry/chinese-poetry',
+    path: '论语/lunyu.json',
+  },
+  {
+    id: 'gh_shijing',
+    title: '《诗经》（完整305篇）',
+    author: '先秦 · 风雅颂',
+    stageLabel: '高中必读 · 国学经典',
+    coverEmoji: '🌿',
+    tagline: '收录国风、小雅、大雅、颂完整三百零五篇',
+    format: 'poetry_json',
+    repo: 'chinese-poetry/chinese-poetry',
+    path: '诗经/shijing.json',
+  },
+  {
+    id: 'gh_tangshi300',
+    title: '《唐诗三百首》（完整全本）',
+    author: '清 · 蘅塘退士编',
+    stageLabel: '中小学必背诗词',
+    coverEmoji: '🌙',
+    tagline: '五言绝句、七言律诗、乐府等完整分类全本',
+    format: 'poetry_json',
+    repo: 'chinese-poetry/chinese-poetry',
+    path: '蒙学/tangshisanbaishou.json',
+  },
+  {
+    id: 'gh_guwenguanzhi',
+    title: '《古文观止》（完整222篇）',
+    author: '清 · 吴楚材、吴调侯编',
+    stageLabel: '初中/高中文言精读',
+    coverEmoji: '🏛️',
+    tagline: '收录东周至明代经典古文222篇，全书12卷完整正文',
+    format: 'poetry_json',
+    repo: 'chinese-poetry/chinese-poetry',
+    path: '蒙学/guwenguanzhi.json',
+  },
+  {
+    id: 'gh_mengzi',
+    title: '《孟子》（完整全本）',
+    author: '战国 · 孟子',
+    stageLabel: '高中必读 · 四书五经',
+    coverEmoji: '📖',
+    tagline: '梁惠王、公孙丑、滕文公等完整全篇',
+    format: 'poetry_json',
+    repo: 'chinese-poetry/chinese-poetry',
+    path: '四书五经/mengzi.json',
+  },
+  {
+    id: 'gh_sanzijing',
+    title: '《三字经》（完整全本）',
+    author: '南宋 · 王应麟',
+    stageLabel: '小学启蒙国学',
+    coverEmoji: '🎒',
+    tagline: '经典蒙学启蒙读物完整全本',
+    format: 'poetry_json',
+    repo: 'chinese-poetry/chinese-poetry',
+    path: '蒙学/sanzijing-new.json',
+  },
+  {
+    id: 'gh_dizigui',
+    title: '《弟子规》（完整全本）',
+    author: '清 · 李毓秀',
+    stageLabel: '小学启蒙国学',
+    coverEmoji: '🌱',
+    tagline: '传统礼仪与修身启蒙完整全本',
+    format: 'poetry_json',
+    repo: 'chinese-poetry/chinese-poetry',
+    path: '蒙学/dizigui.json',
+  },
+  {
+    id: 'gh_qianziwen',
+    title: '《千字文》（完整全本）',
+    author: '南朝 · 周兴嗣',
+    stageLabel: '小学启蒙国学',
+    coverEmoji: '✍️',
+    tagline: '四字韵文经典全本，适合朗读背诵',
+    format: 'poetry_json',
+    repo: 'chinese-poetry/chinese-poetry',
+    path: '蒙学/qianziwen.json',
+  },
+];
 
 // Complete public-domain full-text chapters (NOT short snippets!)
 export const BUILTIN_FULL_BOOKS = [
@@ -259,4 +419,159 @@ export async function parseTxtFileToBook(file) {
     builtin: false,
     chapters,
   };
+}
+
+// Parse any chinese-poetry JSON schema into uniform { title, paragraphs: [{ text }] } chapters
+function parsePoetryJsonToChapters(data, fallbackTitle) {
+  const chapters = [];
+
+  // Schema 1: Array of { chapter, paragraphs } (lunyu, mengzi) OR { title, chapter, section, content } (shijing)
+  if (Array.isArray(data)) {
+    if (data[0] && data[0].section && data[0].content) {
+      // Group Shijing by chapter + section
+      const groups = new Map();
+      for (const item of data) {
+        const key = `${item.chapter || ''} · ${item.section || ''}`.trim();
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ text: `【${item.title}】` });
+        for (const line of item.content || []) {
+          groups.get(key).push({ text: line });
+        }
+      }
+      for (const [k, paras] of groups.entries()) {
+        chapters.push({ title: k, paragraphs: paras });
+      }
+      return chapters;
+    }
+
+    for (const item of data) {
+      const title = item.chapter || item.title || fallbackTitle;
+      const rawParas = item.paragraphs || item.content || [];
+      if (rawParas.length) {
+        chapters.push({
+          title,
+          paragraphs: rawParas.map((t) => ({ text: String(t) })),
+        });
+      }
+    }
+    return chapters;
+  }
+
+  // Schema 2: Object with { title, content: [...] } (guwenguanzhi, tangshisanbaishou, sanzijing, dizigui, qianziwen)
+  if (data && typeof data === 'object') {
+    const content = data.content;
+    if (Array.isArray(content)) {
+      // Case 2a: content is string[] (e.g., qianziwen / sanzijing)
+      if (typeof content[0] === 'string') {
+        chapters.push({
+          title: data.title || fallbackTitle,
+          paragraphs: content.map((t) => ({ text: t })),
+        });
+        return chapters;
+      }
+      // Case 2b: content is array of { title/type, content: [...] } or { chapter, paragraphs }
+      for (const sec of content) {
+        if (Array.isArray(sec.content) && sec.content[0] && typeof sec.content[0] === 'object') {
+          for (const sub of sec.content) {
+            const subTitle = `${sec.type || sec.title || ''} · ${sub.chapter || sub.title || ''}${sub.author ? '（' + sub.author + '）' : ''}`.replace(/^ · /, '');
+            const paras = (sub.paragraphs || sub.content || []).map((t) => ({ text: String(t) }));
+            if (paras.length) chapters.push({ title: subTitle, paragraphs: paras });
+          }
+        } else {
+          const t = sec.chapter || sec.title || sec.type || fallbackTitle;
+          const raw = sec.paragraphs || sec.content || [];
+          const paras = raw.map((x) => ({ text: typeof x === 'string' ? x : JSON.stringify(x) }));
+          if (paras.length) chapters.push({ title: t, paragraphs: paras });
+        }
+      }
+    } else if (Array.isArray(data.paragraphs)) {
+      chapters.push({
+        title: data.title || fallbackTitle,
+        paragraphs: data.paragraphs.map((t) => ({ text: String(t) })),
+      });
+    }
+  }
+  return chapters;
+}
+
+function splitPlainTextToChapters(text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const chapterRe = /^\s*(第[零一二三四五六七八九十百千万0-9]+[章节回卷部篇].*|Chapter\s+\d+.*|楔子|引子|序[言幕]?|尾声)\s*$/i;
+  const chapters = [];
+  let curTitle = '第 1 节';
+  let curParas = [];
+
+  const flush = () => {
+    if (curParas.length > 0) {
+      chapters.push({ title: curTitle, paragraphs: curParas.map((t) => ({ text: t })) });
+      curParas = [];
+    }
+  };
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (chapterRe.test(line) && line.length <= 50) {
+      flush();
+      curTitle = line;
+    } else {
+      curParas.push(line);
+    }
+  }
+  flush();
+
+  if (chapters.length <= 1 && chapters[0]?.paragraphs.length > 45) {
+    const allP = chapters[0].paragraphs;
+    chapters.length = 0;
+    for (let i = 0; i < allP.length; i += 35) {
+      chapters.push({ title: `第 ${Math.floor(i / 35) + 1} 节`, paragraphs: allP.slice(i, i + 35) });
+    }
+  }
+  return chapters;
+}
+
+export async function downloadCloudBook(meta, onStatus = null) {
+  const encodedPath = meta.path.split('/').map(encodeURIComponent).join('/');
+  const mirrors = [
+    `https://fastly.jsdelivr.net/gh/${meta.repo}@master/${encodedPath}`,
+    `https://cdn.jsdelivr.net/gh/${meta.repo}@master/${encodedPath}`,
+    `https://raw.githubusercontent.com/${meta.repo}/master/${encodedPath}`,
+  ];
+
+  let lastErr = null;
+  for (let i = 0; i < mirrors.length; i++) {
+    try {
+      onStatus?.(`正在从 GitHub 云书库下载 ${meta.title} (${i + 1}/${mirrors.length})...`);
+      const res = await fetch(mirrors[i]);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      let chapters = [];
+      if (meta.format === 'txt') {
+        const txt = await res.text();
+        chapters = splitPlainTextToChapters(txt);
+      } else {
+        const json = await res.json();
+        chapters = parsePoetryJsonToChapters(json, meta.title);
+      }
+
+      if (!chapters || chapters.length === 0) throw new Error('未能解析出章节内容');
+
+      const bookObj = {
+        id: meta.id,
+        title: meta.title,
+        author: meta.author,
+        stage: 'cloud',
+        stageLabel: `${meta.stageLabel} · ${chapters.length}章`,
+        coverEmoji: meta.coverEmoji,
+        tagline: meta.tagline,
+        builtin: false,
+        chapters,
+      };
+      await saveImportedBook(bookObj);
+      return bookObj;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw new Error(`下载失败，请检查网络后重试 (${lastErr?.message || 'network error'})`);
 }
