@@ -43,6 +43,7 @@
       <button class="tab-btn active" data-mode="card">📖 卡片跟读</button>
       <button class="tab-btn" data-mode="listen">🎧 磨耳朵</button>
       <button class="tab-btn" data-mode="chat">🎙️ 口语纠错</button>
+      <button class="tab-btn" data-mode="reading">📚 阅读馆</button>
       <button class="tab-btn" data-mode="quiz">🎯 速测</button>
       <button class="tab-btn" data-mode="dictation">✍️ 听写</button>
       <button class="tab-btn" data-mode="list">📋 词表</button>
@@ -361,6 +362,24 @@
           <div id="dictGrid" class="library-grid"></div>
         </div>
       </section>
+      <!-- MODE 8: High School English Reading & K12 Classic Books -->
+      <section id="viewReading" class="mode-view hidden">
+        <div class="reading-page">
+          <div class="reading-header">
+            <div class="seg-group" id="readingSectionTabs">
+              <button data-rsec="english" class="active">📰 高中英语阅读</button>
+              <button data-rsec="books">📖 小初高课外名著</button>
+            </div>
+            <div id="readingSubFilters" class="reading-sub-filters hidden">
+              <button class="sub-pill active" data-bstage="all">全部名著</button>
+              <button class="sub-pill" data-bstage="elementary">🎒 小学</button>
+              <button class="sub-pill" data-bstage="junior">🏫 初中</button>
+              <button class="sub-pill" data-bstage="high">🎓 高中</button>
+            </div>
+          </div>
+          <div id="readingContainer"></div>
+        </div>
+      </section>
     </main>
 
     <!-- Mobile Bottom Navigation -->
@@ -377,13 +396,13 @@
         <span class="mnav-icon">🎙️</span>
         <span>口语</span>
       </button>
+      <button class="mnav-btn" data-mode="reading">
+        <span class="mnav-icon">📚</span>
+        <span>阅读</span>
+      </button>
       <button class="mnav-btn" data-mode="quiz">
         <span class="mnav-icon">🎯</span>
         <span>速测</span>
-      </button>
-      <button class="mnav-btn" data-mode="list">
-        <span class="mnav-icon">📋</span>
-        <span>词表</span>
       </button>
     </nav>
   </div>

@@ -3,6 +3,7 @@ import { DictManager } from './dictManager.js';
 import { SpeechEngine } from './speech.js';
 import { SCENARIOS, AI_PROVIDERS, analyzeOffline, analyzeWithAI, buildWordDiffHtml, SpeechRecognizer } from './chatCoach.js';
 import { fetchWordExamples } from './examples.js';
+import { HS_ENGLISH_READINGS, EXTRACURRICULAR_BOOKS } from './readingData.js';
 
 const dictManager = new DictManager();
 const speech = new SpeechEngine();
@@ -44,6 +45,12 @@ const state = {
   quizType: 'en2zh', // 'en2zh' | 'audio2en'
   quizCombo: 0,
   quizLocked: false,
+  // Reading Hall (HS English Reading + K12 Classic Books)
+  readingSection: 'english', // 'english' | 'books'
+  bookStageFilter: 'all',    // 'all' | 'elementary' | 'junior' | 'high'
+  activeArticleId: null,
+  activeBookId: null,
+  readingShowZh: false,
   // Examples panel
   examplesOpen: false,
   lastStepDir: 0,
@@ -178,7 +185,8 @@ function speakCurrentWord(overrideAccent = null, countStat = true) {
 function renderCurrentView() {
   const isChat = state.mode === 'chat';
   const isLibrary = state.mode === 'library';
-  const hideSubbar = isChat || isLibrary;
+  const isReading = state.mode === 'reading';
+  const hideSubbar = isChat || isLibrary || isReading;
   document.querySelector('.subbar')?.classList.toggle('hidden', hideSubbar);
   document.querySelector('.progress-track')?.classList.toggle('hidden', hideSubbar);
 
@@ -193,6 +201,7 @@ function renderCurrentView() {
     chat: $('viewChat'),
     quiz: $('viewQuiz'),
     library: $('viewLibrary'),
+    reading: $('viewReading'),
   };
 
   Object.entries(views).forEach(([k, el]) => {
@@ -201,6 +210,8 @@ function renderCurrentView() {
       el.classList.toggle('hidden', !isChat);
     } else if (k === 'library') {
       el.classList.toggle('hidden', !isLibrary);
+    } else if (k === 'reading') {
+      el.classList.toggle('hidden', !isReading);
     } else {
       el.classList.toggle('hidden', !hasWords || state.mode !== k);
     }
@@ -213,6 +224,11 @@ function renderCurrentView() {
 
   if (isLibrary) {
     renderLibraryView();
+    return;
+  }
+
+  if (isReading) {
+    renderReadingView();
     return;
   }
 
@@ -835,6 +851,282 @@ function openDashboardModal() {
     </div>
   `;
   $('modalDashboard').classList.remove('hidden');
+}
+
+// ==================== READING HALL (HS ENGLISH + K12 CLASSIC BOOKS) ====================
+function renderReadingView() {
+  document.querySelectorAll('#readingSectionTabs button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.rsec === state.readingSection);
+  });
+
+  const subFilters = $('readingSubFilters');
+  const showBookFilters = state.readingSection === 'books' && !state.activeBookId;
+  subFilters.classList.toggle('hidden', !showBookFilters);
+  subFilters.querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.bstage === state.bookStageFilter);
+  });
+
+  const box = $('readingContainer');
+  box.innerHTML = '';
+
+  if (state.readingSection === 'english') {
+    if (state.activeArticleId) {
+      renderEnglishArticleReader(box, state.activeArticleId);
+    } else {
+      renderEnglishReadingShelf(box);
+    }
+  } else {
+    if (state.activeBookId) {
+      renderBookReader(box, state.activeBookId);
+    } else {
+      renderBookShelf(box);
+    }
+  }
+}
+
+function renderEnglishReadingShelf(box) {
+  const shelf = document.createElement('div');
+  shelf.className = 'reading-shelf';
+  HS_ENGLISH_READINGS.forEach((art) => {
+    const card = document.createElement('button');
+    card.className = 'article-card';
+    card.innerHTML = `
+      <div class="dict-card-top">
+        <span class="dict-badge offline">${escapeHtml(art.level)}</span>
+        <span class="dict-mini-tag">约 ${art.words} 词 · ${art.questions.length} 题</span>
+      </div>
+      <div class="article-title">${escapeHtml(art.title)}</div>
+      <div class="article-title-zh">${escapeHtml(art.titleZh)}</div>
+      <div class="dict-card-tags">
+        <span class="dict-mini-tag">${escapeHtml(art.tag)}</span>
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      state.activeArticleId = art.id;
+      state.readingShowZh = false;
+      renderReadingView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    shelf.appendChild(card);
+  });
+  box.appendChild(shelf);
+}
+
+function renderEnglishArticleReader(box, articleId) {
+  const art = HS_ENGLISH_READINGS.find((a) => a.id === articleId);
+  if (!art) {
+    state.activeArticleId = null;
+    renderReadingView();
+    return;
+  }
+
+  const reader = document.createElement('div');
+  reader.className = 'reader-card';
+  reader.innerHTML = `
+    <div class="reader-topbar">
+      <button class="secondary-btn" id="btnBackArticles">← 返回文章列表</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="chip-btn active" id="btnReadFullArt">🔊 全文朗读</button>
+        <button class="chip-btn" id="btnStopArtAudio">⏹ 停止</button>
+        <button class="chip-btn" id="btnToggleArtZh">${state.readingShowZh ? '🙈 隐藏译文' : '👁️ 显示中文译文'}</button>
+      </div>
+    </div>
+    <div>
+      <div class="dict-card-tags" style="margin-bottom:6px;">
+        <span class="dict-badge offline">${escapeHtml(art.level)}</span>
+        <span class="dict-mini-tag">${escapeHtml(art.tag)}</span>
+      </div>
+      <h2 style="margin:0 0 4px;font-size:1.3rem;">${escapeHtml(art.title)}</h2>
+      <div style="font-size:0.88rem;color:var(--text-muted);">${escapeHtml(art.titleZh)}</div>
+    </div>
+    <div>
+      <div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);margin-bottom:6px;">✨ 本篇高考核心词（点击发音并可收藏到生词本）</div>
+      <div class="vocab-chips-row" id="artVocabChips"></div>
+    </div>
+    <div id="artParas" style="display:flex;flex-direction:column;gap:10px;"></div>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <h3 style="margin:6px 0 0;font-size:1rem;">📝 高考阅读理解自测</h3>
+      <div id="artQuestions" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+  `;
+
+  reader.querySelector('#btnBackArticles').addEventListener('click', () => {
+    speech.stop();
+    state.activeArticleId = null;
+    renderReadingView();
+  });
+  reader.querySelector('#btnReadFullArt').addEventListener('click', () => {
+    const fullText = art.paragraphs.map((p) => p.en).join(' ');
+    Storage.recordRead('word');
+    updateStatsUI();
+    speech.speakSentence(fullText, { accent: state.settings.accent, rate: state.settings.rate });
+  });
+  reader.querySelector('#btnStopArtAudio').addEventListener('click', () => speech.stop());
+  reader.querySelector('#btnToggleArtZh').addEventListener('click', () => {
+    state.readingShowZh = !state.readingShowZh;
+    renderReadingView();
+  });
+
+  // Vocab chips
+  const vBox = reader.querySelector('#artVocabChips');
+  art.vocab.forEach((v) => {
+    const btn = document.createElement('button');
+    btn.className = 'vocab-hl-chip';
+    btn.textContent = `${v.word}`;
+    btn.title = v.trans;
+    btn.addEventListener('click', () => {
+      speech.speakWord(v.word, { accent: state.settings.accent, rate: state.settings.rate, repeat: 1 });
+      Storage.toggleWordbook({ name: v.word, trans: [v.trans], usphone: '', ukphone: '' }, 'hs_reading');
+      showToast(`${v.word}：${v.trans}（已切换生词本状态）`, 2800);
+    });
+    vBox.appendChild(btn);
+  });
+
+  // Paragraphs (tap paragraph to read aloud)
+  const pBox = reader.querySelector('#artParas');
+  art.paragraphs.forEach((p, idx) => {
+    const div = document.createElement('div');
+    div.className = 'article-para';
+    div.innerHTML = `
+      <div class="article-para-en" title="点击朗读本段"><strong style="color:var(--primary);margin-right:6px;">P${idx + 1}</strong>${escapeHtml(p.en)} <span style="font-size:0.8rem;opacity:0.65;">🔊</span></div>
+      ${state.readingShowZh ? `<div class="article-para-zh">${escapeHtml(p.zh)}</div>` : ''}
+    `;
+    div.querySelector('.article-para-en').addEventListener('click', () => {
+      speech.speakSentence(p.en, { accent: state.settings.accent, rate: state.settings.rate });
+    });
+    pBox.appendChild(div);
+  });
+
+  // Questions
+  const qBox = reader.querySelector('#artQuestions');
+  art.questions.forEach((q, qi) => {
+    const card = document.createElement('div');
+    card.className = 'reading-q-card';
+    card.innerHTML = `
+      <div class="reading-q-title">${qi + 1}. ${escapeHtml(q.q)}</div>
+      <div class="q-opts" style="display:flex;flex-direction:column;gap:6px;"></div>
+      <div class="q-exp hidden" style="font-size:0.84rem;color:var(--text-muted);line-height:1.5;padding-top:4px;"></div>
+    `;
+    const optWrap = card.querySelector('.q-opts');
+    const expEl = card.querySelector('.q-exp');
+    q.options.forEach((optText, oi) => {
+      const ob = document.createElement('button');
+      ob.className = 'reading-q-opt';
+      ob.textContent = optText;
+      ob.addEventListener('click', () => {
+        optWrap.querySelectorAll('button').forEach((b, idx) => {
+          b.disabled = true;
+          if (idx === q.answer) b.classList.add('correct');
+        });
+        if (oi !== q.answer) ob.classList.add('wrong');
+        expEl.textContent = `${oi === q.answer ? '✅ 回答正确！' : '❌ 回答有误。'} ${q.explain}`;
+        expEl.classList.remove('hidden');
+        Storage.recordRead('word');
+        updateStatsUI();
+      });
+      optWrap.appendChild(ob);
+    });
+    qBox.appendChild(card);
+  });
+
+  box.appendChild(reader);
+}
+
+function renderBookShelf(box) {
+  const list = EXTRACURRICULAR_BOOKS.filter(
+    (b) => state.bookStageFilter === 'all' || b.stage === state.bookStageFilter
+  );
+  const shelf = document.createElement('div');
+  shelf.className = 'reading-shelf';
+  list.forEach((bk) => {
+    const card = document.createElement('button');
+    card.className = 'book-shelf-card';
+    card.innerHTML = `
+      <div class="book-cover-row">
+        <div class="book-emoji">${bk.coverEmoji}</div>
+        <div style="min-width:0;flex:1;">
+          <div class="dict-card-top">
+            <span class="article-title">${escapeHtml(bk.title)}</span>
+            <span class="dict-badge offline">${escapeHtml(bk.stageLabel)}</span>
+          </div>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">${escapeHtml(bk.author)}</div>
+        </div>
+      </div>
+      <div class="article-title-zh">${escapeHtml(bk.tagline)}</div>
+    `;
+    card.addEventListener('click', () => {
+      state.activeBookId = bk.id;
+      renderReadingView();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    shelf.appendChild(card);
+  });
+  box.appendChild(shelf);
+}
+
+function renderBookReader(box, bookId) {
+  const bk = EXTRACURRICULAR_BOOKS.find((b) => b.id === bookId);
+  if (!bk) {
+    state.activeBookId = null;
+    renderReadingView();
+    return;
+  }
+
+  const reader = document.createElement('div');
+  reader.className = 'reader-card';
+  reader.innerHTML = `
+    <div class="reader-topbar">
+      <button class="secondary-btn" id="btnBackBooks">← 返回书架</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="chip-btn active" id="btnListenBook">🔊 有声听书导读</button>
+        <button class="chip-btn" id="btnStopBook">⏹ 停止</button>
+      </div>
+    </div>
+    <div class="book-cover-row">
+      <div class="book-emoji" style="width:58px;height:58px;font-size:2rem;">${bk.coverEmoji}</div>
+      <div>
+        <div class="dict-card-tags" style="margin-bottom:4px;">
+          <span class="dict-badge offline">${escapeHtml(bk.stageLabel)}</span>
+          <span class="dict-mini-tag">${escapeHtml(bk.author)}</span>
+        </div>
+        <h2 style="margin:0;font-size:1.35rem;">${escapeHtml(bk.title)}</h2>
+        <div style="font-size:0.86rem;color:var(--text-muted);margin-top:2px;">${escapeHtml(bk.tagline)}</div>
+      </div>
+    </div>
+    <div class="book-section-box">
+      <h4>📖 故事梗概与主题</h4>
+      <div class="book-literary-text">${escapeHtml(bk.summary)}</div>
+    </div>
+    <div class="book-section-box">
+      <h4>👥 核心人物与脉络</h4>
+      <ul style="margin:0;padding-left:18px;line-height:1.75;font-size:0.93rem;">
+        ${bk.characters.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}
+      </ul>
+    </div>
+    <div class="book-section-box">
+      <h4>✨ 经典片段 / 金句摘录</h4>
+      <div class="book-literary-text">${escapeHtml(bk.excerpt)}</div>
+    </div>
+    <div class="book-section-box">
+      <h4>🎯 考试高频考点与写作运用</h4>
+      <div style="font-size:0.92rem;line-height:1.7;">${escapeHtml(bk.examPoints)}</div>
+    </div>
+  `;
+
+  reader.querySelector('#btnBackBooks').addEventListener('click', () => {
+    speech.stop();
+    state.activeBookId = null;
+    renderReadingView();
+  });
+  reader.querySelector('#btnListenBook').addEventListener('click', () => {
+    const narration = `${bk.title}，作者${bk.author}。${bk.summary} ${bk.excerpt} ${bk.examPoints}`;
+    Storage.recordRead('word');
+    updateStatsUI();
+    speech.speakWord(narration, { lang: 'zh', rate: state.settings.rate, poetic: true });
+  });
+  reader.querySelector('#btnStopBook').addEventListener('click', () => speech.stop());
+
+  box.appendChild(reader);
 }
 
 // ==================== WORD EXAMPLES PANEL ====================
@@ -1498,6 +1790,23 @@ function bindEvents() {
     updateStatsUI();
     showToast(`已记录「${w.name}」：${res.label}`, 1600);
     stepWord(1, true);
+  });
+
+  // Reading Hall bindings
+  $('readingSectionTabs').addEventListener('click', (e) => {
+    const sec = e.target.dataset.rsec;
+    if (!sec) return;
+    speech.stop();
+    state.readingSection = sec;
+    state.activeArticleId = null;
+    state.activeBookId = null;
+    renderReadingView();
+  });
+  $('readingSubFilters').addEventListener('click', (e) => {
+    const st = e.target.dataset.bstage;
+    if (!st) return;
+    state.bookStageFilter = st;
+    renderReadingView();
   });
 
   // Quiz mode bindings
