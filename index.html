@@ -42,6 +42,7 @@
     <nav class="desktop-tabs" aria-label="学习模式">
       <button class="tab-btn active" data-mode="card">📖 卡片跟读</button>
       <button class="tab-btn" data-mode="listen">🎧 磨耳朵连播</button>
+      <button class="tab-btn" data-mode="chat">🎙️ 口语纠错</button>
       <button class="tab-btn" data-mode="dictation">✍️ 听写拼写</button>
       <button class="tab-btn" data-mode="list">📋 词表速览</button>
     </nav>
@@ -244,6 +245,42 @@
           <button id="btnLoadMoreList" class="secondary-btn hidden">加载更多</button>
         </div>
       </section>
+
+      <!-- MODE 5: AI English Conversation & Real-time Correction -->
+      <section id="viewChat" class="mode-view hidden">
+        <div class="chat-shell">
+          <div class="chat-topbar">
+            <div id="chatScenarioTabs" class="chat-scenarios"></div>
+            <div class="chat-toolbar-actions">
+              <button id="btnChatAIConfig" class="chip-btn" title="配置 AI 外教 API">🤖 离线纠错</button>
+              <button id="btnChatCorrections" class="chip-btn" title="查看收藏的错句">📝 错句本</button>
+              <button id="btnChatReset" class="chip-btn" title="开始新对话">🔄 重置</button>
+            </div>
+          </div>
+
+          <div id="chatMessages" class="chat-messages"></div>
+
+          <div class="chat-composer">
+            <div class="chat-quick-samples" id="chatQuickSamples">
+              <button type="button" class="sample-chip" data-text="I very like coffee and I want go cafe.">试试错句：I very like coffee...</button>
+              <button type="button" class="sample-chip" data-text="Yesterday I go to home and play phone.">试试错句：Yesterday I go to home...</button>
+              <button type="button" class="sample-chip" data-text="He don't have a apple.">试试错句：He don't have a apple.</button>
+            </div>
+            <form id="chatForm" class="chat-input-row" autocomplete="off">
+              <button type="button" id="btnChatMic" class="mic-btn" title="点击开始英文语音输入">🎙️</button>
+              <input
+                id="chatInput"
+                type="text"
+                class="chat-text-input"
+                placeholder="说英语或输入英文句子，说错会自动纠正..."
+                autocapitalize="sentences"
+              />
+              <button type="submit" id="btnChatSend" class="primary-btn chat-send-btn">发送</button>
+            </form>
+            <div id="chatMicHint" class="chat-mic-hint hidden">🎙️ 正在聆听英语语音，说完请停顿或再次点击停止...</div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- Mobile Bottom Navigation -->
@@ -256,6 +293,10 @@
         <span class="mnav-icon">🎧</span>
         <span>磨耳朵</span>
       </button>
+      <button class="mnav-btn" data-mode="chat">
+        <span class="mnav-icon">🎙️</span>
+        <span>口语</span>
+      </button>
       <button class="mnav-btn" data-mode="dictation">
         <span class="mnav-icon">✍️</span>
         <span>听写</span>
@@ -263,10 +304,6 @@
       <button class="mnav-btn" data-mode="list">
         <span class="mnav-icon">📋</span>
         <span>词表</span>
-      </button>
-      <button class="mnav-btn" id="btnMobileDicts">
-        <span class="mnav-icon">📚</span>
-        <span>词库</span>
       </button>
     </nav>
   </div>
@@ -377,6 +414,65 @@
           <code id="currentOriginText"></code>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AI Tutor Config -->
+  <div id="modalAIConfig" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalAIConfigTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalAIConfigTitle">🤖 AI 外教引擎配置</h2>
+          <p class="modal-sub">留空 API Key 时使用内置离线纠错；填入 Key 后直连真 AI 外教（仅保存在本机浏览器）</p>
+        </div>
+        <button class="close-btn" data-close="modalAIConfig" aria-label="关闭">✕</button>
+      </div>
+      <div class="settings-body">
+        <div class="setting-item">
+          <label for="aiProviderSelect">模型服务商预设</label>
+          <select id="aiProviderSelect" class="search-input">
+            <option value="deepseek">DeepSeek (推荐 · 性价比高)</option>
+            <option value="qwen">通义千问 (阿里云 DashScope)</option>
+            <option value="siliconflow">硅基流动 (SiliconFlow)</option>
+            <option value="openai">OpenAI</option>
+            <option value="custom">自定义 OpenAI 兼容接口</option>
+          </select>
+        </div>
+        <div class="setting-item">
+          <label for="aiBaseUrlInput">API Base URL</label>
+          <input id="aiBaseUrlInput" type="url" class="search-input" placeholder="https://api.deepseek.com/v1" />
+        </div>
+        <div class="setting-item">
+          <label for="aiModelInput">模型名称 (Model)</label>
+          <input id="aiModelInput" type="text" class="search-input" placeholder="deepseek-chat" />
+        </div>
+        <div class="setting-item">
+          <label for="aiKeyInput">API Key（留空则使用离线基础纠错）</label>
+          <input id="aiKeyInput" type="password" class="search-input" placeholder="sk-..." autocomplete="off" />
+        </div>
+        <div class="setting-item row">
+          <label for="aiAutoSpeakReply">外教回复后自动朗读英语</label>
+          <input type="checkbox" id="aiAutoSpeakReply" class="toggle-switch" checked />
+        </div>
+        <div class="backup-btns">
+          <button id="btnSaveAIConfig" class="primary-btn" style="flex:1;">保存配置</button>
+          <button id="btnClearAIKey" class="secondary-btn">清空 Key 切回离线</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Saved Corrections Notebook -->
+  <div id="modalCorrections" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalCorrectionsTitle">
+    <div class="modal-sheet modal-large">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalCorrectionsTitle">📝 我的口语错句本</h2>
+          <p class="modal-sub">收藏的纠错句与地道表达，点击喇叭可随时跟读复习</p>
+        </div>
+        <button class="close-btn" data-close="modalCorrections" aria-label="关闭">✕</button>
+      </div>
+      <div id="correctionsList" class="settings-body"></div>
     </div>
   </div>
 

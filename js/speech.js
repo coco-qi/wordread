@@ -141,4 +141,18 @@ export class SpeechEngine {
     await this._speakTTS(text, 'zh-CN', Math.min(1.4, rate), sid);
     return sid === this.sessionId;
   }
+
+  async speakSentence(text, { accent = 'us', rate = 1.0 } = {}) {
+    if (!text) return false;
+    this.stop();
+    const sid = this.sessionId;
+    this.speaking = true;
+    const lang = accent === 'uk' ? 'en-GB' : 'en-US';
+    await this._speakTTS(text, lang, rate, sid);
+    if (sid === this.sessionId) {
+      this.speaking = false;
+      return true;
+    }
+    return false;
+  }
 }

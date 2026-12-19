@@ -1,9 +1,11 @@
 import { Storage } from './storage.js';
 import { DictManager } from './dictManager.js';
 import { SpeechEngine } from './speech.js';
+import { SCENARIOS, AI_PROVIDERS, analyzeOffline, analyzeWithAI, SpeechRecognizer } from './chatCoach.js';
 
 const dictManager = new DictManager();
 const speech = new SpeechEngine();
+const recognizer = new SpeechRecognizer();
 
 const state = {
   settings: Storage.getSettings(),
@@ -26,6 +28,11 @@ const state = {
   // Dict modal
   dictCategory: '推荐',
   dictQuery: '',
+  // Chat / AI Coach mode
+  chatScenarioId: 'free',
+  chatMessages: [],
+  chatSending: false,
+  aiConfig: Storage.getAIConfig(),
   // PWA install prompt
   deferredInstallPrompt: null,
 };
@@ -127,19 +134,34 @@ function speakCurrentWord(overrideAccent = null, countStat = true) {
 
 // ==================== RENDER VIEWS ====================
 function renderCurrentView() {
+  const isChat = state.mode === 'chat';
+  document.querySelector('.subbar')?.classList.toggle('hidden', isChat);
+  document.querySelector('.progress-track')?.classList.toggle('hidden', isChat);
+
   const hasWords = state.allWords.length > 0;
-  $('emptyState').classList.toggle('hidden', hasWords);
+  $('emptyState').classList.toggle('hidden', isChat || hasWords);
 
   const views = {
     card: $('viewCard'),
     listen: $('viewListen'),
     dictation: $('viewDictation'),
     list: $('viewList'),
+    chat: $('viewChat'),
   };
 
   Object.entries(views).forEach(([k, el]) => {
-    el.classList.toggle('hidden', !hasWords || state.mode !== k);
+    if (!el) return;
+    if (k === 'chat') {
+      el.classList.toggle('hidden', !isChat);
+    } else {
+      el.classList.toggle('hidden', !hasWords || state.mode !== k);
+    }
   });
+
+  if (isChat) {
+    renderChatView();
+    return;
+  }
 
   if (!hasWords) {
     if (state.currentDictId === '__wordbook__') {
@@ -337,6 +359,251 @@ function escapeHtml(str) {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+// ==================== AI ENGLISH CHAT & CORRECTION ====================
+function initChatScenario(scenarioId) {
+  state.chatScenarioId = scenarioId;
+  const sc = SCENARIOS.find((s) => s.id === scenarioId) || SCENARIOS[0];
+  state.chatMessages = [
+    {
+      role: 'tutor',
+      text: sc.opening,
+      zh: sc.openingZh,
+      showZh: false,
+    },
+  ];
+  renderChatView();
+}
+
+function updateChatAIBadge() {
+  const hasKey = Boolean((state.aiConfig.apiKey || '').trim());
+  const btn = $('btnChatAIConfig');
+  if (!btn) return;
+  btn.textContent = hasKey ? `🤖 AI外教 (${AI_PROVIDERS[state.aiConfig.provider]?.label || '已接入'})` : '🤖 离线纠错 · 点此配AI';
+  btn.classList.toggle('mastered', hasKey);
+}
+
+function renderChatView() {
+  if (state.chatMessages.length === 0) {
+    initChatScenario(state.chatScenarioId);
+    return;
+  }
+
+  // Render scenario tabs
+  const tabsEl = $('chatScenarioTabs');
+  tabsEl.innerHTML = '';
+  SCENARIOS.forEach((sc) => {
+    const btn = document.createElement('button');
+    btn.className = `filter-pill ${state.chatScenarioId === sc.id ? 'active' : ''}`;
+    btn.textContent = sc.name;
+    btn.addEventListener('click', () => {
+      if (state.chatScenarioId !== sc.id) {
+        initChatScenario(sc.id);
+        showToast(`已切换场景：${sc.name}`);
+      }
+    });
+    tabsEl.appendChild(btn);
+  });
+
+  updateChatAIBadge();
+
+  const feed = $('chatMessages');
+  feed.innerHTML = '';
+
+  state.chatMessages.forEach((msg, idx) => {
+    if (msg.role === 'user') {
+      const row = document.createElement('div');
+      row.className = 'msg-row user';
+      row.innerHTML = `<div class="msg-bubble">${escapeHtml(msg.text)}</div>`;
+      feed.appendChild(row);
+    } else if (msg.role === 'correction') {
+      const c = msg.data;
+      const card = document.createElement('div');
+      card.className = `correction-card ${c.isCorrect ? 'perfect' : ''}`;
+      card.innerHTML = `
+        <div class="corr-head ${c.isCorrect ? 'ok' : 'err'}">
+          <span>${c.isCorrect ? '✅ 语法正确，表达很棒！' : '🛠️ 发现可改进之处（已帮你改正）'}</span>
+          <button class="msg-mini-btn btn-save-corr">☆ 收藏错句</button>
+        </div>
+        ${
+          !c.isCorrect
+            ? `<div class="corr-line">
+                 <div>
+                   <span class="corr-label">✅ 更正后的正确说法</span>
+                   <span class="corr-text-fixed">${escapeHtml(c.corrected)}</span>
+                 </div>
+                 <button class="row-icon-btn btn-spk-fixed" title="朗读正确句">🔊</button>
+               </div>`
+            : ''
+        }
+        ${
+          c.native && c.native.toLowerCase() !== c.corrected.toLowerCase()
+            ? `<div class="corr-line">
+                 <div>
+                   <span class="corr-label">✨ 更地道的母语说法</span>
+                   <span class="corr-text-native">${escapeHtml(c.native)}</span>
+                 </div>
+                 <button class="row-icon-btn btn-spk-native" title="朗读地道句">🔊</button>
+               </div>`
+            : ''
+        }
+        <div class="corr-explain">💡 ${escapeHtml(c.explanation)}</div>
+      `;
+
+      card.querySelector('.btn-spk-fixed')?.addEventListener('click', () => {
+        speech.speakSentence(c.corrected, { accent: state.settings.accent, rate: state.settings.rate });
+      });
+      card.querySelector('.btn-spk-native')?.addEventListener('click', () => {
+        speech.speakSentence(c.native, { accent: state.settings.accent, rate: state.settings.rate });
+      });
+      card.querySelector('.btn-save-corr')?.addEventListener('click', (e) => {
+        const saved = Storage.saveCorrection({
+          original: c.original,
+          corrected: c.corrected,
+          native: c.native,
+          explanation: c.explanation,
+        });
+        e.currentTarget.textContent = '★ 已收藏';
+        showToast(saved ? '已收藏到口语错句本' : '该句已在错句本中');
+      });
+      feed.appendChild(card);
+    } else if (msg.role === 'tutor') {
+      const row = document.createElement('div');
+      row.className = 'msg-row tutor';
+      row.innerHTML = `
+        <div class="msg-bubble">
+          <div>${escapeHtml(msg.text)}</div>
+          ${msg.showZh && msg.zh ? `<div class="msg-zh">${escapeHtml(msg.zh)}</div>` : ''}
+          <div class="msg-tutor-actions">
+            <button class="msg-mini-btn btn-tutor-spk">🔊 朗读</button>
+            ${msg.zh ? `<button class="msg-mini-btn btn-tutor-zh">${msg.showZh ? '隐藏翻译' : '译 中文'}</button>` : ''}
+          </div>
+        </div>
+      `;
+      row.querySelector('.btn-tutor-spk').addEventListener('click', () => {
+        speech.speakSentence(msg.text, { accent: state.settings.accent, rate: state.settings.rate });
+      });
+      row.querySelector('.btn-tutor-zh')?.addEventListener('click', () => {
+        state.chatMessages[idx].showZh = !state.chatMessages[idx].showZh;
+        renderChatView();
+      });
+      feed.appendChild(row);
+    }
+  });
+
+  if (state.chatSending) {
+    const typing = document.createElement('div');
+    typing.className = 'msg-row tutor';
+    typing.innerHTML = `<div class="msg-bubble" style="color:var(--text-muted);">Emma 正在分析你的表达并准备回复...</div>`;
+    feed.appendChild(typing);
+  }
+
+  feed.scrollTop = feed.scrollHeight;
+}
+
+async function sendChatMessage(rawText) {
+  const text = (rawText || '').trim();
+  if (!text || state.chatSending) return;
+
+  $('chatInput').value = '';
+  state.chatMessages.push({ role: 'user', text });
+  state.chatSending = true;
+  renderChatView();
+
+  const hasKey = Boolean((state.aiConfig.apiKey || '').trim());
+  const userTurns = state.chatMessages.filter((m) => m.role === 'user').length - 1;
+
+  let result = null;
+  try {
+    if (hasKey) {
+      result = await analyzeWithAI(text, state.chatScenarioId, state.chatMessages, state.aiConfig);
+    } else {
+      await new Promise((r) => setTimeout(r, 260));
+      result = analyzeOffline(text, state.chatScenarioId, userTurns);
+    }
+  } catch (err) {
+    showToast(`AI 接口调用失败，已自动切回离线纠错：${err.message}`, 3600);
+    result = analyzeOffline(text, state.chatScenarioId, userTurns);
+  }
+
+  state.chatSending = false;
+  state.chatMessages.push({ role: 'correction', data: result });
+  state.chatMessages.push({
+    role: 'tutor',
+    text: result.reply,
+    zh: result.replyZh,
+    showZh: false,
+  });
+  Storage.recordRead();
+  updateStatsUI();
+  renderChatView();
+
+  if (state.aiConfig.autoSpeakReply) {
+    speech.speakSentence(result.reply, { accent: state.settings.accent, rate: state.settings.rate });
+  }
+}
+
+function openAIConfigModal() {
+  const cfg = state.aiConfig;
+  $('aiProviderSelect').value = cfg.provider || 'deepseek';
+  $('aiBaseUrlInput').value = cfg.baseUrl || '';
+  $('aiModelInput').value = cfg.model || '';
+  $('aiKeyInput').value = cfg.apiKey || '';
+  $('aiAutoSpeakReply').checked = cfg.autoSpeakReply !== false;
+  $('modalAIConfig').classList.remove('hidden');
+}
+
+function openCorrectionsModal() {
+  const list = Storage.getCorrections();
+  const box = $('correctionsList');
+  box.innerHTML = '';
+
+  if (list.length === 0) {
+    box.innerHTML = `<p style="color:var(--text-muted);text-align:center;padding:24px 0;">暂无收藏的错句，在口语纠错卡片上点击「☆ 收藏错句」即可保存到这里。</p>`;
+  } else {
+    list.forEach((item) => {
+      const card = document.createElement('div');
+      card.className = 'correction-card';
+      card.innerHTML = `
+        <div class="corr-head err">
+          <span>原句：${escapeHtml(item.original)}</span>
+          <button class="msg-mini-btn btn-del-corr">删除</button>
+        </div>
+        <div class="corr-line">
+          <div>
+            <span class="corr-label">✅ 正确表达</span>
+            <span class="corr-text-fixed">${escapeHtml(item.corrected)}</span>
+          </div>
+          <button class="row-icon-btn btn-spk-c">🔊</button>
+        </div>
+        ${
+          item.native && item.native !== item.corrected
+            ? `<div class="corr-line">
+                 <div>
+                   <span class="corr-label">✨ 地道表达</span>
+                   <span class="corr-text-native">${escapeHtml(item.native)}</span>
+                 </div>
+                 <button class="row-icon-btn btn-spk-n">🔊</button>
+               </div>`
+            : ''
+        }
+        <div class="corr-explain">💡 ${escapeHtml(item.explanation || '')}</div>
+      `;
+      card.querySelector('.btn-spk-c').addEventListener('click', () => {
+        speech.speakSentence(item.corrected, { accent: state.settings.accent, rate: state.settings.rate });
+      });
+      card.querySelector('.btn-spk-n')?.addEventListener('click', () => {
+        speech.speakSentence(item.native, { accent: state.settings.accent, rate: state.settings.rate });
+      });
+      card.querySelector('.btn-del-corr').addEventListener('click', () => {
+        Storage.removeCorrection(item.id);
+        openCorrectionsModal();
+      });
+      box.appendChild(card);
+    });
+  }
+  $('modalCorrections').classList.remove('hidden');
 }
 
 // ==================== AUTO-PLAY (磨耳朵) ====================
@@ -580,9 +847,89 @@ function bindEvents() {
   document.querySelectorAll('.tab-btn, .mnav-btn[data-mode]').forEach((btn) => {
     btn.addEventListener('click', () => setMode(btn.dataset.mode));
   });
-  $('btnMobileDicts').addEventListener('click', openDictModal);
   $('btnOpenDicts').addEventListener('click', openDictModal);
   $('btnEmptyOpenDicts').addEventListener('click', openDictModal);
+
+  // Chat / AI Coach bindings
+  $('btnChatAIConfig').addEventListener('click', openAIConfigModal);
+  $('btnChatCorrections').addEventListener('click', openCorrectionsModal);
+  $('btnChatReset').addEventListener('click', () => {
+    initChatScenario(state.chatScenarioId);
+    showToast('已开启新对话');
+  });
+
+  $('chatQuickSamples').addEventListener('click', (e) => {
+    const sample = e.target.closest('.sample-chip')?.dataset.text;
+    if (sample) sendChatMessage(sample);
+  });
+
+  $('chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendChatMessage($('chatInput').value);
+  });
+
+  $('btnChatMic').addEventListener('click', () => {
+    const micBtn = $('btnChatMic');
+    const hint = $('chatMicHint');
+    if (recognizer.listening) {
+      recognizer.stop();
+      micBtn.classList.remove('recording');
+      micBtn.textContent = '🎙️';
+      hint.classList.add('hidden');
+      return;
+    }
+    speech.stop();
+    const ok = recognizer.start({
+      onInterim: (txt) => {
+        $('chatInput').value = txt;
+      },
+      onFinal: (txt) => {
+        if (txt) sendChatMessage(txt);
+      },
+      onError: (msg) => {
+        showToast(msg, 3200);
+      },
+      onEnd: () => {
+        micBtn.classList.remove('recording');
+        micBtn.textContent = '🎙️';
+        hint.classList.add('hidden');
+      },
+    });
+    if (ok) {
+      micBtn.classList.add('recording');
+      micBtn.textContent = '⏹';
+      hint.classList.remove('hidden');
+    }
+  });
+
+  $('aiProviderSelect').addEventListener('change', (e) => {
+    const preset = AI_PROVIDERS[e.target.value];
+    if (preset && e.target.value !== 'custom') {
+      $('aiBaseUrlInput').value = preset.baseUrl;
+      $('aiModelInput').value = preset.model;
+    }
+  });
+
+  $('btnSaveAIConfig').addEventListener('click', () => {
+    state.aiConfig = Storage.saveAIConfig({
+      provider: $('aiProviderSelect').value,
+      baseUrl: $('aiBaseUrlInput').value.trim(),
+      model: $('aiModelInput').value.trim(),
+      apiKey: $('aiKeyInput').value.trim(),
+      autoSpeakReply: $('aiAutoSpeakReply').checked,
+    });
+    updateChatAIBadge();
+    $('modalAIConfig').classList.add('hidden');
+    showToast(state.aiConfig.apiKey ? '已启用真 AI 外教模式！' : '已保存（当前为离线基础纠错模式）');
+  });
+
+  $('btnClearAIKey').addEventListener('click', () => {
+    $('aiKeyInput').value = '';
+    state.aiConfig = Storage.saveAIConfig({ apiKey: '' });
+    updateChatAIBadge();
+    $('modalAIConfig').classList.add('hidden');
+    showToast('已清空 Key，切回离线基础纠错');
+  });
 
   // Theme toggle
   $('btnTheme').addEventListener('click', () => {

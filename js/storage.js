@@ -7,6 +7,16 @@ const KEYS = {
   MISTAKES: 'wr_mistakes_v1',
   MASTERED: 'wr_mastered_v1',
   STATS: 'wr_stats_v1',
+  AI_CONFIG: 'wr_ai_config_v1',
+  CORRECTIONS: 'wr_corrections_v1',
+};
+
+const DEFAULT_AI_CONFIG = {
+  provider: 'deepseek',
+  baseUrl: 'https://api.deepseek.com/v1',
+  model: 'deepseek-chat',
+  apiKey: '',
+  autoSpeakReply: true,
 };
 
 const DEFAULT_SETTINGS = {
@@ -193,6 +203,36 @@ export const Storage = {
     stats.lastActiveDate = todayStr();
     writeJSON(KEYS.STATS, stats);
     return stats;
+  },
+
+  getAIConfig() {
+    return { ...DEFAULT_AI_CONFIG, ...readJSON(KEYS.AI_CONFIG, {}) };
+  },
+
+  saveAIConfig(patch) {
+    const next = { ...this.getAIConfig(), ...patch };
+    writeJSON(KEYS.AI_CONFIG, next);
+    return next;
+  },
+
+  getCorrections() {
+    return readJSON(KEYS.CORRECTIONS, []);
+  },
+
+  saveCorrection(item) {
+    const list = this.getCorrections();
+    const exists = list.some((c) => c.original === item.original && c.corrected === item.corrected);
+    if (!exists) {
+      list.unshift({ ...item, id: Date.now(), savedAt: Date.now() });
+      writeJSON(KEYS.CORRECTIONS, list.slice(0, 200));
+      return true;
+    }
+    return false;
+  },
+
+  removeCorrection(id) {
+    const list = this.getCorrections().filter((c) => c.id !== id);
+    writeJSON(KEYS.CORRECTIONS, list);
   },
 
   exportAll() {

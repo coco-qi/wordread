@@ -1,5 +1,5 @@
 // Service Worker for offline PWA support
-const CACHE_NAME = 'wordread-pwa-v1';
+const CACHE_NAME = 'wordread-pwa-v2';
 const APP_SHELL = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const APP_SHELL = [
   './js/storage.js',
   './js/dictManager.js',
   './js/speech.js',
+  './js/chatCoach.js',
   './data/catalog.json',
   './icons/icon.svg',
   './icons/icon-192.png',
